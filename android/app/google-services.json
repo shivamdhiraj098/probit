@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "147325938681",
+    "project_id": "probit-488c7",
+    "storage_bucket": "probit-488c7.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:147325938681:android:462cec27813966b4ef2b28",
+        "android_client_info": {
+          "package_name": "com.shivam.probit"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "147325938681-2lpt5h1l0fnd3rip2u2dutn1cqgjqn70.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.shivam.probit",
+            "certificate_hash": "dda15da0f3ae799b1395811757cc047a4c60dad2"
+          }
+        },
+        {
+          "client_id": "147325938681-qgeb1na8t5lped2uupe63vrfaoooohj6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCRyn-wgAfeUAG27qefxnBhAy-fLhTdpWM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "147325938681-qgeb1na8t5lped2uupe63vrfaoooohj6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
