@@ -272,7 +272,7 @@ def run_weekly_pipeline(
     return summary
 
 
-def main():
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Probit Weekly Automated Research Ingestion & Publishing Pipeline (Phase 5)"
     )
@@ -294,8 +294,16 @@ def main():
         help="Simulate pipeline locally using mock storage and heuristics (zero API charges)",
     )
     parser.add_argument(
-        "--no-auto-publish",
+        "--auto-publish",
+        dest="auto_publish",
         action="store_true",
+        default=True,
+        help="Automatically publish verified high-confidence concepts (default: True)",
+    )
+    parser.add_argument(
+        "--no-auto-publish",
+        dest="auto_publish",
+        action="store_false",
         help="Run verification without auto-publishing (quarantine all drafts for review)",
     )
     parser.add_argument(
@@ -304,13 +312,17 @@ def main():
         help="Output raw JSON summary for machine parsing in CI/CD or Task Scheduler",
     )
 
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
 
     summary = run_weekly_pipeline(
         limit=args.limit,
         query=args.query,
         dry_run=args.dry_run,
-        auto_publish=not args.no_auto_publish,
+        auto_publish=args.auto_publish,
     )
 
     if args.json:

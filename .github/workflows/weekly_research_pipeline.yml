@@ -82,7 +82,6 @@ jobs:
           SUMMARY_FILE="/tmp/probit_pipeline_summary_$GITHUB_RUN_ID.json"
           python -m tools.research_ingestion.weekly_pipeline \
             --limit "$LIMIT" \
-            --auto-publish \
             --json > "$SUMMARY_FILE"
           
           echo "SUMMARY_FILE=$SUMMARY_FILE" >> "$GITHUB_ENV"

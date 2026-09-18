@@ -8,6 +8,7 @@ from tools.research_ingestion.storage import IngestionStorage
 from tools.research_ingestion.weekly_pipeline import (
     run_weekly_pipeline,
     WeeklyPipelineSummary,
+    parse_args,
 )
 
 
@@ -184,6 +185,25 @@ class TestWeeklyPipeline(unittest.TestCase):
         self.assertEqual(parsed["publishedConceptIds"], ["concept_1"])
         self.assertTrue(parsed["todayConfigUntouched"])
         self.assertFalse(parsed["mockAiUsedInLiveMode"])
+
+    def test_argument_parsing_auto_publish_flags(self):
+        """Phase 5.6: CLI argument parsing defaults auto_publish to True and respects overrides."""
+        # 1. Default invocation (no flags) -> auto_publish is True
+        args_default = parse_args([])
+        self.assertTrue(args_default.auto_publish)
+        self.assertEqual(args_default.limit, 3)
+        self.assertFalse(args_default.dry_run)
+        self.assertFalse(args_default.json)
+
+        # 2. Explicit --auto-publish flag -> auto_publish is True
+        args_explicit = parse_args(["--auto-publish", "--limit", "5", "--json"])
+        self.assertTrue(args_explicit.auto_publish)
+        self.assertEqual(args_explicit.limit, 5)
+        self.assertTrue(args_explicit.json)
+
+        # 3. Safety override --no-auto-publish -> auto_publish is False
+        args_no_publish = parse_args(["--no-auto-publish"])
+        self.assertFalse(args_no_publish.auto_publish)
 
 
 if __name__ == "__main__":

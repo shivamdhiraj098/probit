@@ -99,9 +99,9 @@ class TestWorkflowConfig(unittest.TestCase):
         self.assertIn("exit 1", self.content)
 
     def test_pipeline_execution_command(self):
-        """Workflow executes weekly_pipeline.py with --limit and --auto-publish."""
+        """Workflow executes weekly_pipeline.py with --limit and --json (auto-publish is default)."""
         self.assertIn("tools.research_ingestion.weekly_pipeline", self.content)
-        self.assertIn("--auto-publish", self.content)
+        self.assertIn("--limit", self.content)
         self.assertIn("--json", self.content)
 
     def test_safe_step_summary_telemetry_workflow_wiring(self):
