@@ -276,6 +276,53 @@ class IngestionStorage:
             logger.error(f"Failed to update app_config/today: {exc}")
             raise RuntimeError(f"Failed to set today's concept in app_config: {exc}") from exc
 
+    def get_today_config(self) -> Dict[str, Any]:
+        """Read the full configuration dictionary from app_config/today."""
+        if self.dry_run:
+            return dict(self.app_config_cache.get("today", {}))
+
+        try:
+            doc = self.db.collection("app_config").document("today").get()
+            if doc.exists:
+                return doc.to_dict() or {}
+            return {}
+        except Exception as exc:
+            logger.error(f"Failed to read app_config/today config dict: {exc}")
+            return {}
+
+    def update_today_rotation(
+        self,
+        concept_id: str,
+        rotation_date: str,
+        selection_reason: str,
+        recent_history: List[Dict[str, Any]],
+    ) -> None:
+        """Atomically update app_config/today with rotation metadata and history."""
+        now = datetime.now(timezone.utc)
+        payload = {
+            "conceptId": concept_id,
+            "rotationDate": rotation_date,
+            "updatedAt": now,
+            "selectionReason": selection_reason,
+            "recentRotationHistory": recent_history,
+        }
+
+        if self.dry_run:
+            logger.info(
+                f"[Dry-Run Cache] Updated app_config/today rotation: "
+                f"conceptId='{concept_id}', date='{rotation_date}'"
+            )
+            self.app_config_cache["today"] = payload
+            return
+
+        try:
+            doc_ref = self.db.collection("app_config").document("today")
+            doc_ref.set(payload, merge=True)
+            logger.info(f"Successfully updated app_config/today to '{concept_id}' for date '{rotation_date}'")
+        except Exception as exc:
+            logger.error(f"Failed to write rotation to app_config/today: {exc}")
+            raise RuntimeError(f"Failed to update app_config/today rotation: {exc}") from exc
+
     def get_today_concept_id(self) -> Optional[str]:
         """Read the currently configured conceptId from app_config/today."""
         if self.dry_run:
@@ -289,4 +336,5 @@ class IngestionStorage:
         except Exception as exc:
             logger.error(f"Failed to read app_config/today: {exc}")
             return None
+
 

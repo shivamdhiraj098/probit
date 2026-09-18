@@ -1,0 +1,386 @@
+"""Daily Concept Rotation Module for Probit.
+
+Selects the best eligible published concept from the 'concepts' collection and
+updates 'app_config/today' at most once per calendar day.
+
+Safeguards:
+1. Selects exclusively from 'concepts' collection (never 'concept_drafts' or 'research_records').
+2. Selects only concepts with status='published' and reviewStatus in ['approved', 'auto_published'].
+3. Strict negative filters: excludes quarantined, failed, or unverified concepts.
+4. Idempotent: re-running on the same calendar day makes zero writes.
+5. Anti-repetition: maintains recentRotationHistory and prefers fresh eligible concepts.
+6. Graceful fallback: keeps existing Today concept unchanged if no alternatives qualify.
+7. Learner progress preservation: never accesses or modifies the 'users' collection.
+8. Safe dry-run mode: calculates proposed rotation without writing to Firestore.
+"""
+
+import argparse
+from datetime import datetime, timezone
+import json
+import logging
+import os
+import sys
+from typing import Any, Dict, List, Optional, Tuple
+from pydantic import BaseModel, Field
+
+from tools.research_ingestion.config import load_env, FIREBASE_PROJECT_ID, is_firestore_ready
+from tools.research_ingestion.storage import IngestionStorage
+
+logger = logging.getLogger("probit.rotation.daily")
+load_env()
+
+MAX_HISTORY_ENTRIES = 14
+STUDY_TYPE_WEIGHTS = {
+    "meta_analysis": 40,
+    "systematic_review": 30,
+    "randomized_experiment": 20,
+    "observational": 10,
+}
+
+
+class DailyRotationResult(BaseModel):
+    """Machine-readable telemetry for daily concept rotation."""
+    runId: str = Field(..., description="Unique run identifier")
+    timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    mode: str = Field(..., description="'live' or 'dry_run'")
+    firebaseProject: str = Field(default=FIREBASE_PROJECT_ID)
+    status: str = Field(..., description="'rotated', 'skipped_already_rotated', 'skipped_no_eligible', 'failed'")
+    rotationDate: str = Field(..., description="Target calendar date YYYY-MM-DD (UTC)")
+    previousConceptId: Optional[str] = Field(default=None)
+    selectedConceptId: Optional[str] = Field(default=None)
+    selectedTitle: Optional[str] = Field(default=None)
+    selectionReason: str = Field(default="")
+    eligibleCount: int = Field(default=0)
+    recentHistoryLength: int = Field(default=0)
+    todayUpdated: bool = Field(default=False)
+    learnerProgressPreserved: bool = Field(default=True)
+    errors: List[str] = Field(default_factory=list)
+
+
+def is_concept_eligible(concept: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    """Determine whether a concept document meets all publication & quality requirements.
+    
+    Returns:
+        (True, None) if eligible, or (False, rejection_reason).
+    """
+    c_id = concept.get("id") or concept.get("documentId")
+    if not c_id:
+        return False, "Missing concept ID"
+
+    # 1. Publication status must be 'published'
+    if concept.get("status") != "published":
+        return False, f"Invalid status '{concept.get('status')}'; must be 'published'"
+
+    # 2. Review status must be 'approved' or 'auto_published'
+    review_status = concept.get("reviewStatus")
+    if review_status not in ["approved", "auto_published"]:
+        return False, f"Invalid reviewStatus '{review_status}'; must be 'approved' or 'auto_published'"
+
+    # 3. Must not be quarantined or marked as failed
+    if concept.get("quarantined") is True:
+        return False, "Concept is marked as quarantined"
+    if concept.get("failed") is True or bool(concept.get("rejectionReasons")):
+        return False, "Concept contains failure or rejection flags"
+
+    # 4. Mandatory content fields
+    title = concept.get("title")
+    summary = concept.get("summary")
+    if not title or not isinstance(title, str) or not title.strip():
+        return False, "Concept has empty or missing title"
+    if not summary or not isinstance(summary, str) or not summary.strip():
+        return False, "Concept has empty or missing summary"
+
+    # 5. Valid bibliographic sources
+    sources = concept.get("sources")
+    if not sources or not isinstance(sources, list) or len(sources) == 0:
+        return False, "Concept has empty or missing sources list"
+
+    valid_source = False
+    for s in sources:
+        if isinstance(s, dict):
+            s_title = s.get("title", "")
+            s_url = s.get("url", "")
+            s_doi = s.get("doi", "")
+            if s_title and (s_url.startswith("http://") or s_url.startswith("https://") or s_doi):
+                valid_source = True
+                break
+
+    if not valid_source:
+        return False, "Concept lacks at least one source with title and valid URL/DOI"
+
+    return True, None
+
+
+def score_concept_priority(concept: Dict[str, Any]) -> Tuple[int, float, int]:
+    """Calculate ranking tuple (study_weight, composite_confidence, citation_count)."""
+    study_type = str(concept.get("evidenceLevel") or concept.get("studyType") or "").lower()
+    study_weight = STUDY_TYPE_WEIGHTS.get(study_type, 0)
+    confidence = float(concept.get("compositeConfidence") or 0.90)
+    citations = int(concept.get("citationCount") or 0)
+    return study_weight, confidence, citations
+
+
+def rank_eligible_concepts(
+    eligible_concepts: List[Dict[str, Any]],
+    recent_concept_ids: List[str],
+) -> List[Tuple[Dict[str, Any], str]]:
+    """Rank eligible concepts prioritizing fresh unseen items over recently seen ones.
+    
+    Returns:
+        Ordered list of (concept, selection_reason).
+    """
+    if not eligible_concepts:
+        return []
+
+    # Partition into fresh (not in recent history) vs recent
+    recent_set = set(recent_concept_ids)
+    fresh_concepts = [c for c in eligible_concepts if c["id"] not in recent_set]
+    seen_concepts = [c for c in eligible_concepts if c["id"] in recent_set]
+
+    ranked_results: List[Tuple[Dict[str, Any], str]] = []
+
+    if fresh_concepts:
+        # Sort fresh concepts: highest study weight, highest confidence, highest citations
+        fresh_sorted = sorted(fresh_concepts, key=score_concept_priority, reverse=True)
+        for c in fresh_sorted:
+            s_weight, conf, cites = score_concept_priority(c)
+            e_level = c.get("evidenceLevel") or c.get("studyType") or "standard"
+            reason = (
+                f"Fresh candidate (not featured in last {len(recent_concept_ids)} rotations); "
+                f"evidence: {e_level} (confidence: {conf:.2f}, citations: {cites})"
+            )
+            ranked_results.append((c, reason))
+
+    # For seen concepts: FIFO order (least recently seen first)
+    if seen_concepts:
+        # Index in recent_concept_ids indicates position (lower index = older / least recently seen)
+        def fifo_key(c: Dict[str, Any]) -> int:
+            try:
+                return recent_concept_ids.index(c["id"])
+            except ValueError:
+                return -1
+
+        seen_sorted = sorted(seen_concepts, key=fifo_key)
+        for c in seen_sorted:
+            pos = recent_concept_ids.index(c["id"])
+            days_ago = len(recent_concept_ids) - pos
+            e_level = c.get("evidenceLevel") or c.get("studyType") or "standard"
+            reason = (
+                f"FIFO cycle (featured {days_ago} rotation(s) ago); "
+                f"evidence: {e_level}"
+            )
+            ranked_results.append((c, reason))
+
+    return ranked_results
+
+
+def rotate_daily_concept(
+    storage: Optional[IngestionStorage] = None,
+    target_date: Optional[str] = None,
+    dry_run: bool = False,
+    force: bool = False,
+) -> DailyRotationResult:
+    """Execute daily concept rotation with strict idempotency and audit provenance."""
+    now = datetime.now(timezone.utc)
+    rotation_date = target_date or now.strftime("%Y-%m-%d")
+    run_id = f"rot_{now.strftime('%Y%m%d_%H%M%S')}"
+    mode_label = "dry_run" if dry_run else "live"
+
+    logger.info(f"=== Starting Daily Concept Rotation [{run_id}] - Date: {rotation_date} (Mode: {mode_label.upper()}) ===")
+
+    store = storage or IngestionStorage(dry_run=dry_run)
+
+    today_config = store.get_today_config()
+    current_concept_id = today_config.get("conceptId")
+    current_rotation_date = today_config.get("rotationDate")
+
+    # 1. Same-day idempotency check
+    if not force and current_rotation_date == rotation_date:
+        reason = f"Idempotent skip: Today's concept has already been rotated for date '{rotation_date}'."
+        logger.info(f"    -> {reason}")
+        return DailyRotationResult(
+            runId=run_id,
+            mode=mode_label,
+            status="skipped_already_rotated",
+            rotationDate=rotation_date,
+            previousConceptId=current_concept_id,
+            selectedConceptId=current_concept_id,
+            selectionReason=reason,
+            todayUpdated=False,
+            learnerProgressPreserved=True,
+        )
+
+    # 2. Query learner-facing concepts collection only
+    raw_concepts = store.fetch_all_published_concepts()
+    logger.info(f"    Fetched {len(raw_concepts)} published concept(s) from 'concepts' collection.")
+
+    # 3. Filter for strict eligibility
+    eligible_concepts = []
+    for c in raw_concepts:
+        eligible, rejection_reason = is_concept_eligible(c)
+        if eligible:
+            eligible_concepts.append(c)
+        else:
+            logger.debug(f"    Excluding concept '{c.get('id')}': {rejection_reason}")
+
+    logger.info(f"    {len(eligible_concepts)} of {len(raw_concepts)} concept(s) meet strict eligibility criteria.")
+
+    # 4. Fallback if no eligible concepts exist
+    if not eligible_concepts:
+        reason = "No eligible published concepts found in database. Retaining current Today concept."
+        logger.warning(f"    -> {reason}")
+        return DailyRotationResult(
+            runId=run_id,
+            mode=mode_label,
+            status="skipped_no_eligible",
+            rotationDate=rotation_date,
+            previousConceptId=current_concept_id,
+            selectedConceptId=current_concept_id,
+            selectionReason=reason,
+            eligibleCount=0,
+            todayUpdated=False,
+            learnerProgressPreserved=True,
+        )
+
+    # 5. Extract recent rotation history
+    raw_history = today_config.get("recentRotationHistory", [])
+    recent_history: List[Dict[str, Any]] = []
+    if isinstance(raw_history, list):
+        for entry in raw_history:
+            if isinstance(entry, dict) and "conceptId" in entry:
+                recent_history.append(entry)
+
+    recent_concept_ids = [entry["conceptId"] for entry in recent_history]
+    logger.info(f"    Current recent rotation history: {len(recent_concept_ids)} entry(ies).")
+
+    # 6. Rank eligible candidates
+    ranked = rank_eligible_concepts(eligible_concepts, recent_concept_ids)
+    if not ranked:
+        reason = "Ranking failed to select candidate. Retaining current Today concept."
+        logger.warning(f"    -> {reason}")
+        return DailyRotationResult(
+            runId=run_id,
+            mode=mode_label,
+            status="skipped_no_eligible",
+            rotationDate=rotation_date,
+            previousConceptId=current_concept_id,
+            selectedConceptId=current_concept_id,
+            selectionReason=reason,
+            eligibleCount=len(eligible_concepts),
+            todayUpdated=False,
+            learnerProgressPreserved=True,
+        )
+
+    selected_concept, selection_reason = ranked[0]
+    selected_id = selected_concept["id"]
+    selected_title = selected_concept.get("title", "Untitled")
+
+    logger.info(f"    -> SELECTED: '{selected_title}' (ID: {selected_id})")
+    logger.info(f"       Reason: {selection_reason}")
+
+    # 7. Update rotation history
+    new_history_entry = {
+        "conceptId": selected_id,
+        "rotationDate": rotation_date,
+        "rotatedAt": now.isoformat(),
+    }
+    updated_history = (recent_history + [new_history_entry])[-MAX_HISTORY_ENTRIES:]
+
+    # 8. Write to app_config/today (or skip in dry-run)
+    if dry_run:
+        logger.info(f"    [DRY-RUN] Would update app_config/today to '{selected_id}' on {rotation_date}.")
+        today_updated = False
+    else:
+        store.update_today_rotation(
+            concept_id=selected_id,
+            rotation_date=rotation_date,
+            selection_reason=selection_reason,
+            recent_history=updated_history,
+        )
+        today_updated = True
+        logger.info(f"    Successfully updated app_config/today to '{selected_id}'.")
+
+    return DailyRotationResult(
+        runId=run_id,
+        mode=mode_label,
+        status="rotated",
+        rotationDate=rotation_date,
+        previousConceptId=current_concept_id,
+        selectedConceptId=selected_id,
+        selectedTitle=selected_title,
+        selectionReason=selection_reason,
+        eligibleCount=len(eligible_concepts),
+        recentHistoryLength=len(updated_history),
+        todayUpdated=today_updated,
+        learnerProgressPreserved=True,
+    )
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """Parse command-line arguments for daily concept rotation."""
+    parser = argparse.ArgumentParser(
+        description="Probit Daily Concept Rotation Engine"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Simulate daily rotation without writing to Firestore",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Force rotation even if already rotated for today's date",
+    )
+    parser.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="Override rotation date YYYY-MM-DD (defaults to UTC today)",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Output raw JSON summary for machine parsing in CI/CD",
+    )
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
+    result = rotate_daily_concept(
+        dry_run=args.dry_run,
+        target_date=args.date,
+        force=args.force,
+    )
+
+    if args.json:
+        print(result.model_dump_json(indent=2))
+    else:
+        print("\n" + "=" * 64)
+        print(" PROBIT DAILY CONCEPT ROTATION SUMMARY")
+        print("=" * 64)
+        print(f"Run ID:                    {result.runId}")
+        print(f"Mode:                      {result.mode.upper()}")
+        print(f"Status:                    {result.status.upper()}")
+        print(f"Rotation Date:             {result.rotationDate}")
+        print(f"Previous Concept:          {result.previousConceptId or 'None'}")
+        print(f"Selected Concept:          {result.selectedConceptId or 'None'}")
+        if result.selectedTitle:
+            print(f"Selected Title:            {result.selectedTitle}")
+        print(f"Selection Reason:          {result.selectionReason}")
+        print(f"Eligible Concepts:         {result.eligibleCount}")
+        print(f"Recent History Length:     {result.recentHistoryLength}")
+        print(f"Today Pointer Updated:     {result.todayUpdated}")
+        print(f"Learner Progress Untouched:{result.learnerProgressPreserved}")
+        if result.errors:
+            print("\nErrors:")
+            for e in result.errors:
+                print(f"  ! {e}")
+        print("=" * 64 + "\n")
+
+    if result.status == "failed":
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,110 @@
+name: Daily Concept Rotation
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run rotation in dry-run mode without modifying Firestore'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: 'Force rotation even if already rotated for today'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: daily-concept-rotation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  rotate-today-concept:
+    name: Rotate Probit Today Concept
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'tools/research_ingestion/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tools/research_ingestion/requirements.txt
+
+      - name: Pre-flight secret validation
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          echo "Validating required Firestore secret presence (fail-closed)..."
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT_KEY" ]; then
+            echo "::error::Missing secret FIREBASE_SERVICE_ACCOUNT_KEY. Workflow cannot proceed."
+            exit 1
+          fi
+          echo "Required Firestore secret verified present."
+
+      - name: Materialize ephemeral service account credential
+        env:
+          FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          KEY_FILE="/tmp/probit_rotation_key_$GITHUB_RUN_ID.json"
+          echo "$FIREBASE_KEY_JSON" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          echo "SERVICE_ACCOUNT_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Execute daily concept rotation
+        id: rotation
+        env:
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ env.SERVICE_ACCOUNT_FILE }}
+        run: |
+          CMD_ARGS="--json"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Running in dry-run mode (--dry-run)..."
+            CMD_ARGS="$CMD_ARGS --dry-run"
+          fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "Running in forced mode (--force)..."
+            CMD_ARGS="$CMD_ARGS --force"
+          fi
+
+          SUMMARY_FILE="/tmp/probit_rotation_summary_$GITHUB_RUN_ID.json"
+          python -m tools.research_ingestion.daily_rotation $CMD_ARGS > "$SUMMARY_FILE"
+          echo "SUMMARY_FILE=$SUMMARY_FILE" >> "$GITHUB_ENV"
+
+      - name: Publish safe telemetry to Step Summary and logs
+        if: always()
+        run: |
+          if [ -n "${{ env.SUMMARY_FILE }}" ] && [ -f "${{ env.SUMMARY_FILE }}" ]; then
+            python -m tools.research_ingestion.report_rotation_summary "${{ env.SUMMARY_FILE }}"
+          else
+            echo "### Probit Daily Concept Rotation Summary" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "No rotation summary was generated (process may have encountered a pre-flight failure)." >> "$GITHUB_STEP_SUMMARY"
+            echo "No rotation summary file generated."
+          fi
+
+      - name: Ephemeral credential cleanup
+        if: always()
+        run: |
+          KEY_FILE="${{ env.SERVICE_ACCOUNT_FILE }}"
+          SUMMARY_FILE="${{ env.SUMMARY_FILE }}"
+          if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
+            shred -u "$KEY_FILE" 2>/dev/null || rm -f "$KEY_FILE"
+            echo "Cleaned up ephemeral service account key file."
+          fi
+          if [ -n "$SUMMARY_FILE" ] && [ -f "$SUMMARY_FILE" ]; then
+            rm -f "$SUMMARY_FILE"
+            echo "Cleaned up ephemeral summary file."
+          fi
