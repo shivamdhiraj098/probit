@@ -180,6 +180,74 @@ class TestPhase2Drafting(unittest.TestCase):
         self.assertEqual(len(self.storage.drafts_cache), 1)
         self.assertIn(draft["id"], self.storage.drafts_cache)
 
+    def test_strict_summary_word_count_validation(self):
+        """Rule: Summary must strictly be between 150 and 220 words."""
+        draft_dict = self.ai_client.generate_draft([self.sample_eligible_record])
+        model = ConceptDraft(**draft_dict)
+        word_count = len(model.summary.split())
+        self.assertGreaterEqual(word_count, 150)
+        self.assertLessEqual(word_count, 220)
+
+        # 1. Reject summary < 150 words
+        too_short_dict = dict(draft_dict, summary=" ".join(["word"] * 149))
+        with self.assertRaises(ValueError) as ctx:
+            ConceptDraft(**too_short_dict)
+        self.assertIn("strictly between 150 and 220 words", str(ctx.exception))
+
+        # 2. Reject summary > 220 words
+        too_long_dict = dict(draft_dict, summary=" ".join(["word"] * 221))
+        with self.assertRaises(ValueError) as ctx:
+            ConceptDraft(**too_long_dict)
+        self.assertIn("strictly between 150 and 220 words", str(ctx.exception))
+
+    def test_parenthetical_academic_term_explanations(self):
+        """Rule: AI draft summary must contain parenthetical plain-English explanations for academic terms."""
+        draft_dict = self.ai_client.generate_draft([self.sample_eligible_record])
+        summary = draft_dict["summary"]
+        self.assertTrue("(" in summary and ")" in summary, "Summary must contain parenthetical explanations")
+        self.assertIn("cognitive structure (how knowledge is organized in the mind)", summary.lower())
+
+    def test_record_force_refresh_versioning(self):
+        """Rule: Force refresh creates a versioned revision preserving the original finalized draft intact."""
+        draft1 = generate_single_draft(self.sample_eligible_record, self.ai_client, self.storage)
+        orig_id = draft1["id"]
+        # Simulate editorial finalization of original draft
+        self.storage.update_draft(orig_id, {"reviewStatus": "approved", "publishedConceptId": "concept_rec_defaults_meta"})
+        draft1_finalized = self.storage.fetch_draft(orig_id)
+        self.assertEqual(draft1_finalized["reviewStatus"], "approved")
+
+        # 1. Without force: finalized-draft protection remains active
+        unforced = generate_single_draft(self.sample_eligible_record, self.ai_client, self.storage, force=False)
+        self.assertEqual(unforced["id"], orig_id)
+        self.assertEqual(unforced["revision"], 1)
+
+        # 2. With force: generates revision 2 without altering the original draft
+        refreshed = generate_single_draft(
+            self.sample_eligible_record,
+            self.ai_client,
+            self.storage,
+            force=True,
+            refresh_reason="Expand summary to 150-220 words with parenthetical term explanations",
+        )
+        rev2_id = refreshed["id"]
+        self.assertEqual(rev2_id, f"{orig_id}_rev2")
+        self.assertEqual(refreshed["revision"], 2)
+        self.assertEqual(refreshed["previousDraftId"], orig_id)
+        self.assertEqual(refreshed["targetConceptId"], "concept_rec_defaults_meta")
+        self.assertIn("Expand summary", refreshed["refreshReason"])
+        self.assertGreater(len(refreshed["auditHistory"]), 0)
+
+        # 3. Verify original finalized draft in storage remains 100% UNCHANGED
+        orig_in_storage = self.storage.fetch_draft(orig_id)
+        self.assertEqual(orig_in_storage["id"], orig_id)
+        self.assertEqual(orig_in_storage["revision"], 1)
+        self.assertEqual(orig_in_storage["reviewStatus"], "approved")
+        self.assertEqual(orig_in_storage["publishedConceptId"], "concept_rec_defaults_meta")
+
+        # Both drafts exist in storage
+        self.assertIn(orig_id, self.storage.drafts_cache)
+        self.assertIn(rev2_id, self.storage.drafts_cache)
+
 
 if __name__ == "__main__":
     unittest.main()

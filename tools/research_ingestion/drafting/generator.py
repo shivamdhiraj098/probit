@@ -1,5 +1,6 @@
 """Draft generator orchestrating single-paper and multi-paper synthesis (Phase 2)."""
 
+from datetime import datetime, timezone
 import hashlib
 import logging
 from typing import Any, Dict, List, Optional
@@ -38,11 +39,15 @@ def generate_single_draft(
     record: Dict[str, Any],
     ai_client: Any,
     storage: IngestionStorage,
+    force: bool = False,
+    refresh_reason: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Generate a structured concept draft from a single eligible research record.
     
     Deterministic ID: draft_single_{record_id}
     Ensures idempotency, strict schema validation, and persistence to concept_drafts.
+    If force=True on an existing finalized draft, creates a versioned revision
+    (draft_single_{record_id}_rev{N}) preserving the original draft and audit history intact.
     """
     if not is_eligible_for_drafting(record):
         raise ValueError(
@@ -51,14 +56,66 @@ def generate_single_draft(
         )
 
     record_id = record.get("id") or record.get("documentId")
-    draft_id = f"draft_single_{record_id}"
+    base_draft_id = f"draft_single_{record_id}"
+
+    # Check for existing draft to implement refresh versioning
+    existing_draft = storage.fetch_draft(base_draft_id)
+    if existing_draft:
+        latest_draft = existing_draft
+        curr_rev = 2
+        while True:
+            candidate = storage.fetch_draft(f"{base_draft_id}_rev{curr_rev}")
+            if candidate:
+                latest_draft = candidate
+                curr_rev += 1
+            else:
+                break
+
+        is_finalized = latest_draft.get("reviewStatus") in ["approved", "auto_published"]
+        if is_finalized and not force:
+            logger.info(f"Draft '{latest_draft.get('id')}' is already finalized. Skipping to preserve audit trail.")
+            return latest_draft
+
+        if force:
+            existing_rev = latest_draft.get("revision") or (curr_rev - 1 if curr_rev > 2 else 1)
+            rev = existing_rev + 1
+            draft_id = f"{base_draft_id}_rev{rev}"
+            prev_id = latest_draft.get("id") or base_draft_id
+            now_iso = datetime.now(timezone.utc).isoformat()
+            audit_history = list(latest_draft.get("auditHistory") or [])
+            audit_history.append({
+                "event": "refresh_created",
+                "revision": rev,
+                "previousDraftId": prev_id,
+                "refreshedAt": now_iso,
+                "reason": refresh_reason or "Controlled draft refresh (150-220 word summary with academic-term explanations)",
+            })
+            logger.info(f"Creating versioned refresh '{draft_id}' from existing draft '{prev_id}'.")
+        else:
+            draft_id = base_draft_id
+            rev = 1
+            prev_id = None
+            now_iso = None
+            audit_history = []
+    else:
+        draft_id = base_draft_id
+        rev = 1
+        prev_id = None
+        now_iso = None
+        audit_history = []
 
     logger.info(f"Generating concept draft for record '{record_id}' (Draft ID: {draft_id})...")
     raw_draft = ai_client.generate_draft([record])
 
-    # Enforce exact source traceability
+    # Enforce exact source traceability and versioning metadata
     raw_draft["id"] = draft_id
     raw_draft["documentId"] = draft_id
+    raw_draft["revision"] = rev
+    raw_draft["previousDraftId"] = prev_id
+    raw_draft["refreshReason"] = refresh_reason or ("Controlled draft refresh" if force else None)
+    raw_draft["refreshedAt"] = now_iso
+    raw_draft["auditHistory"] = audit_history
+    raw_draft["targetConceptId"] = f"concept_{record_id}"
     raw_draft["sourceRecordIds"] = [record_id]
     raw_draft["sources"] = [{
         "title": record.get("title"),

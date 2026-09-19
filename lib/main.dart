@@ -489,6 +489,25 @@ class _TodayPageState extends State<TodayPage> {
                         concept.title,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
+                      if (concept.introSentence.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(concept.introSentence),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Summary',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       const SizedBox(height: 12),
                       Text(formatSimpleEnglishSummary(concept.summary)),
                     ],
@@ -809,6 +828,7 @@ class Concept {
   const Concept({
     required this.id,
     required this.title,
+    this.introSentence = '',
     required this.summary,
     required this.evidenceSummary,
     required this.evidenceLevel,
@@ -848,10 +868,19 @@ class Concept {
         .where((s) => s.isNotEmpty)
         .toList();
 
+    final summary = data['summary'] as String? ?? '';
+    var introSentence = (data['introSentence'] as String? ?? '').trim();
+    if (introSentence.isEmpty && summary.isNotEmpty) {
+      final match = RegExp(r'^.*?[.!?](?:\s|$)').firstMatch(summary);
+      introSentence =
+          match != null ? match.group(0)!.trim() : summary.split('\n').first.trim();
+    }
+
     return Concept(
       id: document.id,
       title: data['title'] as String? ?? '',
-      summary: data['summary'] as String? ?? '',
+      introSentence: introSentence,
+      summary: summary,
       evidenceSummary: data['evidenceSummary'] as String? ?? '',
       evidenceLevel: data['evidenceLevel'] as String? ?? '',
       whatResearchFound: whatFound,
@@ -866,6 +895,7 @@ class Concept {
 
   final String id;
   final String title;
+  final String introSentence;
   final String summary;
   final String evidenceSummary;
   final String evidenceLevel;

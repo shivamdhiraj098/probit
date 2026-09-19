@@ -25,11 +25,21 @@ class TestPhase3EditorialWorkflow(unittest.TestCase):
             "documentId": "draft_single_doi_10_1086_209080",
             "title": "Experience Is Not Expertise: How Consumers Process Product Information",
             "summary": (
-                "Product experience does not automatically equal consumer expertise. "
-                "True expertise consists of five distinct dimensions: cognitive effort, "
-                "cognitive structure, analysis, elaboration, and memory. When consumers "
-                "improve their cognitive structure, it naturally enhances their ability "
-                "to analyze details, elaborate on product benefits, and recall information."
+                "Product experience does not automatically equal consumer expertise. In this foundational psychological "
+                "review, Alba and Hutchinson synthesize empirical findings on consumer knowledge to establish that true "
+                "expertise comprises five distinct cognitive dimensions: cognitive effort (the mental energy needed to "
+                "process information), cognitive structure (how knowledge is organized in the mind), analysis (the ability "
+                "to isolate relevant facts), elaboration (connecting new information to existing knowledge), and memory "
+                "(retrieving product facts). The researchers show that improving cognitive effort and cognitive structure "
+                "naturally enhances a consumer's downstream capacity to analyze complex attributes, elaborate on subtle "
+                "benefits, and accurately recall brand information. Importantly, experience merely reflects repeated product "
+                "usage, which can produce familiarity without organized understanding. For business and marketing professionals, "
+                "this empirical distinction demonstrates that communicating with experienced users requires fundamentally "
+                "different messaging than communicating with expert users who possess structured mental models. However, "
+                "because this research serves as a conceptual synthesis across prior psychological literature, specific "
+                "boundary conditions and decision hypotheses require targeted empirical testing across individual product "
+                "categories. Overall, marketing architectures should measure cognitive structure directly rather than "
+                "assuming customer tenure guarantees decision sophistication."
             ),
             "evidenceSummary": (
                 "This paper is a conceptual review synthesizing empirical findings from psychological "

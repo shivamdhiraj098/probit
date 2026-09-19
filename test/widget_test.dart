@@ -13,7 +13,9 @@ Concept _createMockConcept({
   return Concept(
     id: 'test-default-options',
     title: 'Default options shape choices',
-    summary: 'When given a default choice, most people stick with it.',
+    introSentence: 'When given a default choice, most people stick with it.',
+    summary:
+        'When given a default choice, most people stick with it. Behavioral scientists study why people frequently accept preselected settings in digital environments, consumer contracts, and organizational workflows. Across dozens of empirical experiments, researchers find that default options significantly increase adoption rates because they conserve mental effort and carry an implied endorsement from the choice architect. Cognitive structure (how knowledge is organized in the mind) plays an essential role in how novices evaluate complex trade-offs when facing decision fatigue. When individuals lack domain familiarity, thinking through all available options requires substantial cognitive effort, making standard alternatives far more appealing. System designers can use this insight to set responsible standards that support long-term consumer welfare without restricting user autonomy. However, defaults must never replace informed consent or clear transparency. In critical financial and medical decisions, individuals frequently override preselected options when high personal stakes or distinct personal preferences are present. Understanding these dynamics helps professionals distinguish between simple inertia and deliberate user choice across varied operational contexts.',
     evidenceSummary: 'Meta-analysis of 58 studies and 73,675 participants.',
     evidenceLevel: 'Meta-analysis',
     whatResearchFound: whatResearchFound,
@@ -87,10 +89,10 @@ void main() {
     // 1. Initial layout check: Must not complete immediately before user scrolls
     expect(completedCallbackTriggered, isFalse);
     // 2. Scroll down towards the end of the lesson
-    await tester.fling(find.byType(SingleChildScrollView), const Offset(0, -800), 2000);
-    await tester.pumpAndSettle();
-    await tester.fling(find.byType(SingleChildScrollView), const Offset(0, -800), 2000);
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      await tester.fling(find.byType(SingleChildScrollView), const Offset(0, -800), 2000);
+      await tester.pumpAndSettle();
+    }
 
     // 3. Reaching the end triggers completion
     expect(completedCallbackTriggered, isTrue);
@@ -209,11 +211,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Concept summary
+    // 1. Concept hero card (label, title, intro sentence only)
     expect(find.text('Today’s concept'), findsOneWidget);
     expect(find.text('Default options shape choices'), findsOneWidget);
+    expect(
+      find.text('When given a default choice, most people stick with it.'),
+      findsOneWidget,
+    );
 
-    // 2. What research found (Empirical findings)
+    // 2. Summary section (separate card immediately below hero card)
+    expect(find.text('Summary'), findsOneWidget);
+    expect(
+      find.textContaining(
+        'Cognitive structure (how knowledge is organized in the mind)',
+      ),
+      findsOneWidget,
+    );
+
+    // 3. What research found (Empirical findings)
     expect(find.text('What research found'), findsOneWidget);
     expect(find.text('Empirical findings (what the study observed)'), findsOneWidget);
     expect(
@@ -321,5 +336,72 @@ void main() {
     );
     expect(find.text('Reviewed on: 2026-09-08'), findsOneWidget);
     expect(find.text('Jachimowicz et al. (2019)'), findsOneWidget);
+  });
+
+  testWidgets('hero card displays only label, title, and intro sentence; summary card displays full text', (tester) async {
+    final concept = _createMockConcept();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify hero card container
+    final heroCardFinder = find.ancestor(
+      of: find.text('Today’s concept'),
+      matching: find.byType(Card),
+    );
+    expect(heroCardFinder, findsOneWidget);
+
+    // Hero card contains title and intro sentence
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.text('Default options shape choices'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.text('When given a default choice, most people stick with it.'),
+      ),
+      findsOneWidget,
+    );
+    // Hero card does NOT contain full summary body or "Summary" header
+    expect(
+      find.descendant(of: heroCardFinder, matching: find.text('Summary')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.textContaining('Behavioral scientists study why people frequently accept'),
+      ),
+      findsNothing,
+    );
+
+    // Verify separate summary card
+    final summaryHeaderFinder = find.text('Summary');
+    expect(summaryHeaderFinder, findsOneWidget);
+    final summaryCardFinder = find.ancestor(
+      of: summaryHeaderFinder,
+      matching: find.byType(Card),
+    );
+    expect(summaryCardFinder, findsOneWidget);
+    expect(summaryCardFinder, isNot(heroCardFinder));
+    expect(
+      find.descendant(
+        of: summaryCardFinder,
+        matching: find.textContaining('Cognitive structure (how knowledge is organized in the mind)'),
+      ),
+      findsOneWidget,
+    );
   });
 }

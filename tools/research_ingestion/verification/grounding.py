@@ -184,35 +184,47 @@ class GroundingVerifier:
                 self._client = None
 
     def _generate_content(self, prompt: str, system_instruction: str) -> str:
-        """Call Gemini via google.genai client or REST API."""
-        if self._client:
-            from google.genai import types
-            response = self._client.models.generate_content(
-                model=self.model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    response_mime_type="application/json",
-                    temperature=0.1,
-                ),
-            )
-            return response.text
-        else:
-            import requests
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model_name}:generateContent?key={self.api_key}"
-            payload = {
-                "system_instruction": {"parts": [{"text": system_instruction}]},
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {
-                    "response_mime_type": "application/json",
-                    "temperature": 0.1,
-                },
-            }
-            resp = requests.post(url, json=payload, timeout=30)
-            if resp.status_code != 200:
-                raise RuntimeError(f"Gemini REST API error {resp.status_code}: {resp.text[:300]}")
-            data = resp.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+        """Call Gemini via google.genai client or REST API with resilient fallback models and backoff."""
+        import time
+        models_to_try = [self.model_name, "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.8-flash"]
+        last_exception = None
+
+        for attempt, model_id in enumerate(models_to_try, start=1):
+            try:
+                if self._client:
+                    from google.genai import types
+                    response = self._client.models.generate_content(
+                        model=model_id,
+                        contents=prompt,
+                        config=types.GenerateContentConfig(
+                            system_instruction=system_instruction,
+                            response_mime_type="application/json",
+                            temperature=0.1,
+                        ),
+                    )
+                    return response.text
+                else:
+                    import requests
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={self.api_key}"
+                    payload = {
+                        "system_instruction": {"parts": [{"text": system_instruction}]},
+                        "contents": [{"parts": [{"text": prompt}]}],
+                        "generationConfig": {
+                            "response_mime_type": "application/json",
+                            "temperature": 0.1,
+                        },
+                    }
+                    resp = requests.post(url, json=payload, timeout=30)
+                    if resp.status_code != 200:
+                        raise RuntimeError(f"Gemini REST API error {resp.status_code}: {resp.text[:300]}")
+                    data = resp.json()
+                    return data["candidates"][0]["content"]["parts"][0]["text"]
+            except Exception as exc:
+                last_exception = exc
+                logger.warning(f"Grounding verifier model '{model_id}' (attempt {attempt}) failed: {exc}")
+                time.sleep(2 * attempt)
+
+        raise RuntimeError(f"Gemini grounding audit failed across models: {last_exception}") from last_exception
 
     def verify(
         self,

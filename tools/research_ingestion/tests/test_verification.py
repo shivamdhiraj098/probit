@@ -110,8 +110,8 @@ class TestPhase4VerificationPipeline(unittest.TestCase):
         summary = self.sample_draft["summary"]
         words = summary.split()
         word_count = len(words)
-        self.assertGreaterEqual(word_count, 130, f"Summary word count {word_count} is too short")
-        self.assertLessEqual(word_count, 240, f"Summary word count {word_count} is too long")
+        self.assertGreaterEqual(word_count, 150, f"Summary word count {word_count} is too short")
+        self.assertLessEqual(word_count, 220, f"Summary word count {word_count} is too long")
 
         # Check for presence of research question, design/method, findings, limits, interpretation
         self.assertIn("?", summary)  # Research question

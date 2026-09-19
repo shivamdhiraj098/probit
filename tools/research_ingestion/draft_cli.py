@@ -23,6 +23,9 @@ def run_drafting_pipeline(
     cluster: bool = False,
     dry_run: bool = False,
     storage_instance: IngestionStorage = None,
+    record_id: str = None,
+    force: bool = False,
+    refresh_reason: str = None,
 ) -> tuple[int, int, int, int]:
     """Execute AI drafting pipeline for eligible research records.
     
@@ -34,20 +37,34 @@ def run_drafting_pipeline(
     print(f"========================================================\n")
 
     storage = storage_instance or IngestionStorage(dry_run=dry_run)
-    all_records = storage.fetch_existing_records()
-    eligible_records = get_eligible_records(all_records)
 
-    print(f"[Storage] Total Research Records: {len(all_records)}")
-    print(f"[Storage] Eligible for Drafting:  {len(eligible_records)}")
-    print(f"          (status == 'enriched', score >= 0.70, reviewRequired == False)\n")
-
-    if not eligible_records:
-        print("[Notice] No eligible research records found to draft.")
-        print("         Run Phase 1 ingestion first: 'python -m tools.research_ingestion.ingest'\n")
-        return 0, 0, 0, 0
+    if record_id:
+        target_rec = storage.fetch_record(record_id)
+        if not target_rec:
+            print(f"[Error] Research record '{record_id}' not found in research_records.\n")
+            return 0, 0, 0, 0
+        if not is_eligible_for_drafting(target_rec):
+            print(f"[Error] Research record '{record_id}' is not eligible for drafting.")
+            print(f"        Status: {target_rec.get('status')}, Relevance: {target_rec.get('relevanceScore')}\n")
+            return 0, 0, 0, 0
+        eligible_records = [target_rec]
+        records_to_process = [target_rec]
+        print(f"[Storage] Targeting single record: '{record_id}'")
+        if force:
+            print(f"[Storage] Force mode enabled: versioned refresh will be created if draft exists.")
+    else:
+        all_records = storage.fetch_existing_records()
+        eligible_records = get_eligible_records(all_records)
+        print(f"[Storage] Total Research Records: {len(all_records)}")
+        print(f"[Storage] Eligible for Drafting:  {len(eligible_records)}")
+        print(f"          (status == 'enriched', score >= 0.70, reviewRequired == False)\n")
+        if not eligible_records:
+            print("[Notice] No eligible research records found to draft.")
+            print("         Run Phase 1 ingestion first: 'python -m tools.research_ingestion.ingest'\n")
+            return 0, 0, 0, 0
+        records_to_process = eligible_records[:limit]
 
     ai_client = get_ai_client(dry_run=dry_run)
-    records_to_process = eligible_records[:limit]
 
     drafts_created = 0
     ready_count = 0
@@ -72,7 +89,7 @@ def run_drafting_pipeline(
             print(f"[{idx}/{len(records_to_process)}] Processing Record: {title[:70]}...")
             print(f"    Record ID: {rec_id} | Score: {rec.get('relevanceScore')} | Journal: {rec.get('journal')}")
 
-            draft = generate_single_draft(rec, ai_client, storage)
+            draft = generate_single_draft(rec, ai_client, storage, force=force, refresh_reason=refresh_reason)
             drafts_created += 1
             status = draft.get("reviewStatus")
             if status == "ready_for_review":
@@ -82,6 +99,7 @@ def run_drafting_pipeline(
 
             print(f"    -> Draft Created: {draft.get('title')}")
             print(f"       ID: {draft.get('id')}")
+            print(f"       Revision: {draft.get('revision', 1)}")
             print(f"       Evidence Level: {draft.get('evidenceLevel')} | Review Status: {status}")
             print(f"       Confidence: {draft.get('confidence'):.2f}\n")
 
@@ -106,6 +124,24 @@ def main():
         type=int,
         default=5,
         help="Maximum number of eligible records to draft",
+    )
+    parser.add_argument(
+        "--record",
+        type=str,
+        default=None,
+        metavar="RECORD_ID",
+        help="Draft a specific eligible research record by ID",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Force create a versioned revision if draft is already finalized",
+    )
+    parser.add_argument(
+        "--reason",
+        type=str,
+        default=None,
+        help="Documented reason for draft refresh",
     )
     parser.add_argument(
         "--cluster",
@@ -161,6 +197,9 @@ def main():
         limit=args.limit,
         cluster=args.cluster,
         dry_run=args.dry_run,
+        record_id=args.record,
+        force=args.force,
+        refresh_reason=args.reason,
     )
 
 

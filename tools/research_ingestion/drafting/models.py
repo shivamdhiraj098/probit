@@ -40,12 +40,18 @@ class ConceptDraft(BaseModel):
         ..., description="Editorial review flag or publication status"
     )
 
-    # Optional bookkeeping fields
+    # Optional bookkeeping and versioning fields
     id: Optional[str] = None
     documentId: Optional[str] = None
     createdAt: Optional[Any] = None
     updatedAt: Optional[Any] = None
     rawAiOutput: Optional[str] = None
+    revision: int = 1
+    previousDraftId: Optional[str] = None
+    refreshReason: Optional[str] = None
+    refreshedAt: Optional[str] = None
+    auditHistory: List[Dict[str, Any]] = Field(default_factory=list)
+    targetConceptId: Optional[str] = None
 
     @field_validator("title")
     @classmethod
@@ -53,6 +59,16 @@ class ConceptDraft(BaseModel):
         if not v.strip():
             raise ValueError("Title cannot be empty")
         return v.strip()
+
+    @field_validator("summary")
+    @classmethod
+    def validate_summary_word_count(cls, v: str) -> str:
+        words = v.strip().split()
+        if len(words) < 150 or len(words) > 220:
+            raise ValueError(
+                f"Summary must be strictly between 150 and 220 words (got {len(words)} words)."
+            )
+        return v
 
     @field_validator("reviewStatus")
     @classmethod

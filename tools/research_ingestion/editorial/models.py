@@ -1,6 +1,7 @@
 """Models and validation for published learner-facing concepts (Phase 3)."""
 
 from datetime import datetime, timezone
+import re
 from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
@@ -45,6 +46,8 @@ class PublishedConcept(BaseModel):
     takeaway: str = Field(..., min_length=10, description="Single practical takeaway sentence")
     reviewedOn: str = Field(..., description="Formatted date string e.g. 'September 11, 2026'")
     sources: List[PublishedConceptSource] = Field(..., min_length=1, description="Original source papers with links")
+    introSentence: Optional[str] = Field(None, description="One short introductory hook sentence for the hero card")
+    refreshHistory: List[Dict[str, Any]] = Field(default_factory=list, description="Refresh and audit history")
 
     # Provenance and audit metadata
     sourceDraftId: str = Field(..., description="ID of source draft in concept_drafts")
@@ -57,6 +60,15 @@ class PublishedConcept(BaseModel):
     verifierVersion: Optional[str] = Field(None, description="Version of the verification engine")
     verifiedAt: Optional[str] = Field(None, description="ISO UTC timestamp of automated verification")
 
+    @field_validator("summary")
+    @classmethod
+    def validate_summary_word_count(cls, v: str) -> str:
+        words = v.strip().split()
+        if len(words) < 150 or len(words) > 220:
+            raise ValueError(
+                f"Published concept summary must be strictly between 150 and 220 words (got {len(words)} words)."
+            )
+        return v
 
     @field_validator("sources")
     @classmethod
@@ -92,10 +104,14 @@ def format_concept_from_draft(
     if not draft_id:
         raise ValueError("Draft must have a valid 'id'.")
 
-    # Deterministic concept ID
+    # Deterministic concept ID preserving stability across revisions
     if not concept_id:
-        clean_seed = draft_id.replace("draft_single_", "").replace("draft_cluster_", "")
-        concept_id = f"concept_{clean_seed}"
+        if draft.get("targetConceptId"):
+            concept_id = draft["targetConceptId"]
+        else:
+            clean_seed = draft_id.replace("draft_single_", "").replace("draft_cluster_", "")
+            clean_seed = re.sub(r"_rev\d+$", "", clean_seed)
+            concept_id = f"concept_{clean_seed}"
 
     # 1. Empirical research findings (distinct from interpretation)
     raw_findings = draft.get("whatResearchFound") or []
@@ -161,10 +177,27 @@ def format_concept_from_draft(
     v_version = verifier_version or draft.get("verifierVersion") or ("automated_verifier_v1" if reviewer.strip() == "automated_verifier_v1" else None)
     v_time = verified_at or draft.get("verifiedAt") or (iso_time_str if reviewer.strip() == "automated_verifier_v1" else None)
 
+    # Extract intro sentence (first sentence of summary)
+    summary_clean = draft.get("summary", "").strip()
+    sent_match = re.search(r"^.*?[.!?](?:\s|$)", summary_clean)
+    if sent_match:
+        intro_sentence = sent_match.group(0).strip()
+    else:
+        intro_sentence = draft.get("takeaway", "").strip()
+
+    refresh_history = list(draft.get("auditHistory") or [])
+    if draft.get("previousDraftId"):
+        refresh_history.append({
+            "refreshedFromDraftId": draft.get("previousDraftId"),
+            "refreshedAt": draft.get("refreshedAt") or iso_time_str,
+            "revision": draft.get("revision", 1),
+            "refreshReason": draft.get("refreshReason"),
+        })
+
     concept = PublishedConcept(
         id=concept_id,
         title=draft.get("title", "").strip(),
-        summary=draft.get("summary", "").strip(),
+        summary=summary_clean,
         evidenceSummary=draft.get("evidenceSummary", "").strip(),
         evidenceLevel=draft.get("evidenceLevel", "observational"),
         whatResearchFound=findings,
@@ -174,6 +207,8 @@ def format_concept_from_draft(
         takeaway=takeaway,
         reviewedOn=reviewed_on_str,
         sources=formatted_sources,
+        introSentence=intro_sentence,
+        refreshHistory=refresh_history,
         sourceDraftId=draft_id,
         sourceRecordIds=draft.get("sourceRecordIds") or [],
         approvedBy=reviewer.strip(),
