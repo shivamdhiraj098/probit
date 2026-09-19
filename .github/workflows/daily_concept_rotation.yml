@@ -5,6 +5,11 @@ on:
     - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
+      target_date:
+        description: 'Target rotation date (YYYY-MM-DD, leave blank for UTC today)'
+        required: false
+        default: ''
+        type: string
       dry_run:
         description: 'Run rotation in dry-run mode without modifying Firestore'
         required: false
@@ -77,6 +82,16 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then
             echo "Running in forced mode (--force)..."
             CMD_ARGS="$CMD_ARGS --force"
+          fi
+
+          TARGET_DATE="${{ inputs.target_date }}"
+          if [ -n "$TARGET_DATE" ]; then
+            if ! [[ "$TARGET_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              echo "::error::Invalid target_date format '$TARGET_DATE'. Expected YYYY-MM-DD."
+              exit 1
+            fi
+            echo "Using manual target date: $TARGET_DATE"
+            CMD_ARGS="$CMD_ARGS --date $TARGET_DATE"
           fi
 
           SUMMARY_FILE="/tmp/probit_rotation_summary_$GITHUB_RUN_ID.json"

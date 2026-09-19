@@ -221,7 +221,15 @@ def rotate_daily_concept(
 ) -> DailyRotationResult:
     """Execute daily concept rotation with strict idempotency and audit provenance."""
     now = datetime.now(timezone.utc)
-    rotation_date = target_date or now.strftime("%Y-%m-%d")
+    if target_date and str(target_date).strip():
+        raw_date = str(target_date).strip()
+        try:
+            parsed_date = datetime.strptime(raw_date, "%Y-%m-%d")
+            rotation_date = parsed_date.strftime("%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError(f"Invalid target_date format '{target_date}'. Expected YYYY-MM-DD.") from exc
+    else:
+        rotation_date = now.strftime("%Y-%m-%d")
     run_id = f"rot_{now.strftime('%Y%m%d_%H%M%S')}"
     mode_label = "dry_run" if dry_run else "live"
 

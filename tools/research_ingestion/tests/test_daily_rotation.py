@@ -388,6 +388,67 @@ class TestDailyRotation(unittest.TestCase):
             rotate_daily_concept(storage=None, dry_run=True)
         self.assertIn("CRITICAL: Firestore credentials unavailable", str(ctx.exception))
 
+    def test_target_date_blank_uses_utc_today(self):
+        """Target-Date Test 1: Blank or None target_date defaults to current UTC date."""
+        today_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        result_none = rotate_daily_concept(storage=self.storage, target_date=None, dry_run=True, force=True)
+        self.assertEqual(result_none.rotationDate, today_utc)
+
+        result_blank = rotate_daily_concept(storage=self.storage, target_date="", dry_run=True, force=True)
+        self.assertEqual(result_blank.rotationDate, today_utc)
+
+        result_spaces = rotate_daily_concept(storage=self.storage, target_date="   ", dry_run=True, force=True)
+        self.assertEqual(result_spaces.rotationDate, today_utc)
+
+    def test_target_date_valid_format_accepted(self):
+        """Target-Date Test 2: Valid YYYY-MM-DD format is accepted and used as rotationDate."""
+        result = rotate_daily_concept(storage=self.storage, target_date="2026-10-15", dry_run=True)
+        self.assertEqual(result.rotationDate, "2026-10-15")
+
+    def test_target_date_invalid_format_raises_value_error(self):
+        """Target-Date Test 3: Malformed or impossible dates raise ValueError fail-fast."""
+        invalid_dates = ["2026/10/15", "15-10-2026", "bad-date", "2026-02-30", "2026-13-01", "not-a-date"]
+        for bad_date in invalid_dates:
+            with self.subTest(bad_date=bad_date):
+                with self.assertRaises(ValueError) as ctx:
+                    rotate_daily_concept(storage=self.storage, target_date=bad_date, dry_run=True)
+                self.assertIn("Invalid target_date format", str(ctx.exception))
+
+    def test_target_date_dry_run_commits_zero_writes(self):
+        """Target-Date Test 4: Dry-run with target_date evaluates candidate but commits zero writes."""
+        initial_today = self.storage.get_today_config()
+        result = rotate_daily_concept(storage=self.storage, target_date="2026-11-01", dry_run=True)
+        self.assertEqual(result.status, "rotated")
+        self.assertEqual(result.rotationDate, "2026-11-01")
+        self.assertFalse(result.todayUpdated)
+
+        current_today = self.storage.get_today_config()
+        self.assertEqual(current_today.get("conceptId"), initial_today.get("conceptId"))
+        self.assertNotEqual(current_today.get("rotationDate"), "2026-11-01")
+
+    def test_target_date_live_commits_rotation(self):
+        """Target-Date Test 5: Live run with target_date commits rotation to app_config/today."""
+        result = rotate_daily_concept(storage=self.storage, target_date="2026-11-01", dry_run=False)
+        self.assertEqual(result.status, "rotated")
+        self.assertEqual(result.rotationDate, "2026-11-01")
+        self.assertTrue(result.todayUpdated)
+
+        current_today = self.storage.get_today_config()
+        self.assertEqual(current_today.get("rotationDate"), "2026-11-01")
+        self.assertEqual(current_today.get("conceptId"), result.selectedConceptId)
+
+    def test_target_date_same_day_idempotency(self):
+        """Target-Date Test 6: Second run on same target_date triggers idempotent skip with zero writes."""
+        res1 = rotate_daily_concept(storage=self.storage, target_date="2026-11-05", dry_run=False)
+        self.assertEqual(res1.status, "rotated")
+        self.assertTrue(res1.todayUpdated)
+
+        # Re-run for identical date without force
+        res2 = rotate_daily_concept(storage=self.storage, target_date="2026-11-05", dry_run=False, force=False)
+        self.assertEqual(res2.status, "skipped_already_rotated")
+        self.assertFalse(res2.todayUpdated)
+        self.assertIn("already been rotated", res2.selectionReason)
+
 
 
 if __name__ == "__main__":

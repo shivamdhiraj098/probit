@@ -61,10 +61,23 @@ class TestRotationWorkflowConfig(unittest.TestCase):
         self.assertIsNotNone(cron_match, "Schedule must be '0 0 * * *' (Daily 00:00 UTC)")
 
     def test_workflow_dispatch_configuration(self):
-        """workflow_dispatch is present with dry_run and force boolean options."""
+        """workflow_dispatch is present with target_date, dry_run, and force options."""
         self.assertIn("workflow_dispatch:", self.content)
+        self.assertIn("target_date:", self.content)
         self.assertIn("dry_run:", self.content)
         self.assertIn("force:", self.content)
+        # target_date defaults to blank string
+        date_default_match = re.search(r"target_date:[\s\S]*?default:\s*['\"]{2}", self.content)
+        self.assertIsNotNone(date_default_match, "target_date default must be empty string ''")
+        # force defaults to false (never automatically enabled)
+        force_default_match = re.search(r"force:[\s\S]*?default:\s*false", self.content)
+        self.assertIsNotNone(force_default_match, "force default must be false")
+
+    def test_target_date_bash_validation_regex(self):
+        """Workflow verifies target_date matches strict YYYY-MM-DD pattern before passing to CLI."""
+        regex_match = re.search(r"\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}\$", self.content)
+        self.assertIsNotNone(regex_match, "Workflow must contain regex gate '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'")
+        self.assertIn("--date $TARGET_DATE", self.content)
 
     def test_concurrency_lock(self):
         """Concurrency lock prevents overlapping runs with cancel-in-progress: false."""
