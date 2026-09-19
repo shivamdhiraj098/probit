@@ -490,7 +490,7 @@ class _TodayPageState extends State<TodayPage> {
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 12),
-                      Text(concept.summary),
+                      Text(formatSimpleEnglishSummary(concept.summary)),
                     ],
                   ),
                 ),
@@ -503,61 +503,187 @@ class _TodayPageState extends State<TodayPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Evidence summary',
+                        'What research found',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(height: 8),
-                      Text(concept.evidenceSummary),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       Text(
-                        concept.evidenceLevel,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        'Empirical findings (what the study observed)',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context).colorScheme.outline,
+                            ),
                       ),
                       const SizedBox(height: 12),
-                      ExpansionTile(
-                        title: const Text('Why this matters'),
-                        children: [
+                      if (concept.whatResearchFound.isNotEmpty)
+                        for (final item in concept.whatResearchFound)
                           Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(concept.whyItMatters),
-                          ),
-                        ],
-                      ),
-                      ExpansionTile(
-                        title: const Text('How you might apply it'),
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(concept.application),
-                          ),
-                        ],
-                      ),
-                      ExpansionTile(
-                        title: const Text('Sources and review details'),
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Column(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('Last reviewed: ${concept.reviewedOn}'),
-                                const SizedBox(height: 8),
-                                for (final source in concept.sources)
-                                  Link(
-                                    uri: Uri.parse(source.url),
-                                    builder: (context, followLink) =>
-                                        TextButton(
-                                          onPressed: followLink,
-                                          child: Text(source.title),
-                                        ),
-                                  ),
+                                const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
+                                Expanded(child: Text(item)),
+                              ],
+                            ),
+                          )
+                      else
+                        const Text(
+                          'Detailed findings are not available for this lesson.',
+                          style: TextStyle(fontStyle: FontStyle.italic),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (concept.whyItMatters.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Why it matters',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Conceptual interpretation (significance of the findings)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(concept.whyItMatters),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (concept.application.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'How you might apply it',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Professional recommendation (practical guidance)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(concept.application),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              if (concept.limitations.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Limitations and uncertainty',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Boundary conditions (where these findings may not apply)',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
+                        ),
+                        const SizedBox(height: 12),
+                        for (final item in concept.limitations)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('• ', style: TextStyle(fontWeight: FontWeight.bold)),
+                                Expanded(child: Text(item)),
                               ],
                             ),
                           ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Card(
+                child: ExpansionTile(
+                  title: const Text(
+                    'Sources and review details',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    concept.evidenceLevel.isNotEmpty
+                        ? 'Study methodology: ${concept.evidenceLevel}'
+                        : 'Evidence scope and review details',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (concept.evidenceSummary.isNotEmpty) ...[
+                            Text(
+                              'Evidence scope',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(concept.evidenceSummary),
+                            const SizedBox(height: 12),
+                          ],
+                          if (concept.reviewedOn.isNotEmpty) ...[
+                            Text(
+                              'Reviewed on: ${concept.reviewedOn}',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context).colorScheme.outline,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+                          if (concept.sources.isNotEmpty) ...[
+                            Text(
+                              'Publications',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const SizedBox(height: 4),
+                            for (final source in concept.sources)
+                              Link(
+                                uri: Uri.parse(source.url),
+                                builder: (context, followLink) => TextButton.icon(
+                                  onPressed: followLink,
+                                  icon: const Icon(Icons.open_in_new, size: 16),
+                                  label: Text(source.title),
+                                ),
+                              ),
+                          ],
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 16),
@@ -639,6 +765,46 @@ class _ProgressRow extends StatelessWidget {
   }
 }
 
+const Map<String, String> safeAcademicGlossaryFallback = {
+  'discriminant validity': 'evidence that two concepts are genuinely different',
+  'convergent validity': 'evidence that two related measures agree with each other',
+  'meta-analysis': 'a study combining data from multiple experiments',
+};
+
+String formatSimpleEnglishSummary(String text) {
+  if (text.isEmpty) return text;
+  var result = text;
+
+  for (final entry in safeAcademicGlossaryFallback.entries) {
+    final term = entry.key;
+    final explanation = entry.value;
+
+    final pattern = RegExp(
+      '\\b(${RegExp.escape(term)})\\b',
+      caseSensitive: false,
+    );
+
+    final match = pattern.firstMatch(result);
+    if (match != null) {
+      final matchEnd = match.end;
+      final remainder = result.substring(matchEnd).trimLeft();
+      if (remainder.startsWith('(')) {
+        continue;
+      }
+      if (result.toLowerCase().contains(explanation.toLowerCase())) {
+        continue;
+      }
+
+      final originalTerm = match.group(1)!;
+      final start = match.start;
+      result =
+          '${result.substring(0, start)}$originalTerm ($explanation)${result.substring(matchEnd)}';
+    }
+  }
+
+  return result;
+}
+
 class Concept {
   const Concept({
     required this.id,
@@ -646,8 +812,10 @@ class Concept {
     required this.summary,
     required this.evidenceSummary,
     required this.evidenceLevel,
+    this.whatResearchFound = const [],
     required this.whyItMatters,
     required this.application,
+    this.limitations = const [],
     required this.takeaway,
     required this.reviewedOn,
     required this.sources,
@@ -668,14 +836,28 @@ class Concept {
         .where((source) => source.url.isNotEmpty)
         .toList();
 
+    final whatFound = (data['whatResearchFound'] as List? ?? const [])
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    final limits = (data['limitations'] as List? ?? const [])
+        .whereType<String>()
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
     return Concept(
       id: document.id,
       title: data['title'] as String? ?? '',
       summary: data['summary'] as String? ?? '',
       evidenceSummary: data['evidenceSummary'] as String? ?? '',
       evidenceLevel: data['evidenceLevel'] as String? ?? '',
+      whatResearchFound: whatFound,
       whyItMatters: data['whyItMatters'] as String? ?? '',
       application: data['application'] as String? ?? '',
+      limitations: limits,
       takeaway: data['takeaway'] as String? ?? '',
       reviewedOn: data['reviewedOn'] as String? ?? '',
       sources: sources,
@@ -687,8 +869,10 @@ class Concept {
   final String summary;
   final String evidenceSummary;
   final String evidenceLevel;
+  final List<String> whatResearchFound;
   final String whyItMatters;
   final String application;
+  final List<String> limitations;
   final String takeaway;
   final String reviewedOn;
   final List<ConceptSource> sources;
