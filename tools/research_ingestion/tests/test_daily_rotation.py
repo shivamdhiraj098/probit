@@ -1,6 +1,7 @@
 """Unit tests verifying Daily Concept Rotation logic, safety gates, and telemetry."""
 
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from typing import Any, Dict
 
@@ -26,8 +27,10 @@ class TestDailyRotation(unittest.TestCase):
             "id": "concept_meta_analysis",
             "title": "Meta-Analysis of Relationship Marketing",
             "summary": "Comprehensive synthesis of relationship marketing effectiveness.",
+            "takeaway": "Focus marketing budgets on individual key champions rather than broad accounts.",
             "status": "published",
             "reviewStatus": "auto_published",
+            "approvedBy": "automated_verifier_v1",
             "evidenceLevel": "meta_analysis",
             "citationCount": 3200,
             "compositeConfidence": 0.96,
@@ -39,8 +42,11 @@ class TestDailyRotation(unittest.TestCase):
             "id": "concept_experiment",
             "title": "Randomized Pricing Experiment in Consumer Choice",
             "summary": "Field experiment on anchor pricing and behavioral framing.",
+            "takeaway": "Anchor prices create enduring reference points in purchase decisions.",
             "status": "published",
             "reviewStatus": "approved",
+            "approvedBy": "editor@probit.app",
+            "approvedAt": "2026-09-18T00:00:00Z",
             "evidenceLevel": "randomized_experiment",
             "citationCount": 1100,
             "compositeConfidence": 0.94,
@@ -52,8 +58,11 @@ class TestDailyRotation(unittest.TestCase):
             "id": "concept_observational",
             "title": "Observational Study on Brand Trust Across Generations",
             "summary": "Longitudinal survey on generational brand trust patterns.",
+            "takeaway": "Generational brand trust requires differentiated communication channels.",
             "status": "published",
             "reviewStatus": "approved",
+            "approvedBy": "editor@probit.app",
+            "approvedAt": "2026-09-18T00:00:00Z",
             "evidenceLevel": "observational",
             "citationCount": 450,
             "compositeConfidence": 0.91,
@@ -274,6 +283,111 @@ class TestDailyRotation(unittest.TestCase):
         self.assertTrue(args_custom.force)
         self.assertEqual(args_custom.date, "2026-10-01")
         self.assertTrue(args_custom.json)
+
+    def test_human_approved_concept_without_review_status_accepted(self):
+        """Safeguard 3: Existing human-approved concept without reviewStatus is accepted."""
+        concept = {
+            "id": "concept_doi_10_1086_209080",
+            "title": "Consumer Expertise and Experience Are Not the Same",
+            "summary": "Synthesizes 5 cognitive dimensions distinguishing expertise from experience.",
+            "takeaway": "Design distinct communication strategies for experienced versus expert users.",
+            "status": "published",
+            "reviewStatus": None,
+            "approvedBy": "shivamdhiraj32@gmail.com",
+            "approvedAt": "2026-09-12T10:45:00.000000+00:00",
+            "sources": [
+                {"title": "Dimensions of Consumer Expertise", "url": "https://doi.org/10.1086/209080"}
+            ],
+        }
+        eligible, reason = is_concept_eligible(concept)
+        self.assertTrue(eligible, f"Expected concept to be eligible, but rejected: {reason}")
+        self.assertIsNone(reason)
+
+    def test_automated_concept_low_confidence_rejected(self):
+        """Safeguard 5: Automated concepts with composite confidence < 0.90 are rejected."""
+        concept = {
+            "id": "concept_low_conf",
+            "title": "Low Confidence Study",
+            "summary": "This study has insufficient statistical grounding.",
+            "takeaway": "Do not implement ungrounded findings.",
+            "status": "published",
+            "reviewStatus": "auto_published",
+            "approvedBy": "automated_verifier_v1",
+            "compositeConfidence": 0.88,
+            "sources": [
+                {"title": "Study", "url": "https://doi.org/10.1234/test"}
+            ],
+        }
+        eligible, reason = is_concept_eligible(concept)
+        self.assertFalse(eligible)
+        self.assertIn("below threshold", reason)
+
+    def test_automated_concept_wrong_approver_rejected(self):
+        """Safeguard 5: Automated concepts must have approvedBy='automated_verifier_v1'."""
+        concept = {
+            "id": "concept_spoofed_auto",
+            "title": "Spoofed Auto Concept",
+            "summary": "Summary text with sufficient length.",
+            "takeaway": "Takeaway sentence for professionals.",
+            "status": "published",
+            "reviewStatus": "auto_published",
+            "approvedBy": "unauthorized_user",
+            "sources": [
+                {"title": "Study", "url": "https://doi.org/10.1234/test"}
+            ],
+        }
+        eligible, reason = is_concept_eligible(concept)
+        self.assertFalse(eligible)
+        self.assertIn("Invalid approval provenance", reason)
+
+    def test_concept_missing_takeaway_rejected(self):
+        """Safeguard 4: Every eligible concept must have a non-empty takeaway."""
+        concept = dict(self.concept_meta)
+        concept["takeaway"] = ""
+        eligible, reason = is_concept_eligible(concept)
+        self.assertFalse(eligible)
+        self.assertEqual(reason, "Concept has empty or missing takeaway")
+
+        del concept["takeaway"]
+        eligible, reason = is_concept_eligible(concept)
+        self.assertFalse(eligible)
+        self.assertEqual(reason, "Concept has empty or missing takeaway")
+
+    def test_concept_invalid_source_url_rejected(self):
+        """Safeguard 4: Sources must contain a valid HTTP/HTTPS URL."""
+        concept = dict(self.concept_meta)
+        concept["sources"] = [
+            {"title": "Paper Without URL", "doi": "10.1234/nourl", "url": ""}
+        ]
+        eligible, reason = is_concept_eligible(concept)
+        self.assertFalse(eligible)
+        self.assertIn("valid HTTP/HTTPS URL", reason)
+
+    def test_seed_concept_without_publication_metadata_rejected(self):
+        """Safeguard 6: Seed concept is excluded until it has valid publication & provenance metadata."""
+        seed_concept = {
+            "id": "default-options-shape-choice",
+            "title": "Defaults shape decisions",
+            "summary": "Defaults can be powerful.",
+            "takeaway": "Defaults preserve real choice.",
+            "status": None,
+            "reviewStatus": None,
+            "approvedBy": None,
+            "sources": [
+                {"title": "Study", "url": "https://example.com/study.pdf"}
+            ],
+        }
+        eligible, reason = is_concept_eligible(seed_concept)
+        self.assertFalse(eligible)
+        self.assertIn("Invalid status", reason)
+
+    @patch("tools.research_ingestion.daily_rotation.is_firestore_ready", return_value=False)
+    def test_dry_run_fails_fast_when_credentials_unavailable(self, mock_ready):
+        """Safeguard 2: When credentials are unavailable, dry-run fails fast without silent empty cache."""
+        with self.assertRaises(RuntimeError) as ctx:
+            rotate_daily_concept(storage=None, dry_run=True)
+        self.assertIn("CRITICAL: Firestore credentials unavailable", str(ctx.exception))
+
 
 
 if __name__ == "__main__":

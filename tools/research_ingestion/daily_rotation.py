@@ -60,6 +60,17 @@ class DailyRotationResult(BaseModel):
 def is_concept_eligible(concept: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
     """Determine whether a concept document meets all publication & quality requirements.
     
+    Requirements:
+    1. status == 'published'
+    2. Approval provenance:
+       - Human-approved: non-empty approvedBy != 'automated_verifier_v1', approvedAt present,
+         and reviewStatus is either 'approved' or omitted/None.
+       - Automated verifier: reviewStatus == 'auto_published' and approvedBy == 'automated_verifier_v1'.
+    3. Composite confidence >= 0.90 for automated concepts when available.
+    4. Not quarantined and not marked as failed.
+    5. Mandatory content fields: non-empty title, summary, and takeaway.
+    6. Non-empty sources list with at least one valid HTTP/HTTPS URL.
+    
     Returns:
         (True, None) if eligible, or (False, rejection_reason).
     """
@@ -68,29 +79,58 @@ def is_concept_eligible(concept: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         return False, "Missing concept ID"
 
     # 1. Publication status must be 'published'
-    if concept.get("status") != "published":
-        return False, f"Invalid status '{concept.get('status')}'; must be 'published'"
+    status = concept.get("status")
+    if status != "published":
+        return False, f"Invalid status '{status}'; must be 'published'"
 
-    # 2. Review status must be 'approved' or 'auto_published'
-    review_status = concept.get("reviewStatus")
-    if review_status not in ["approved", "auto_published"]:
-        return False, f"Invalid reviewStatus '{review_status}'; must be 'approved' or 'auto_published'"
-
-    # 3. Must not be quarantined or marked as failed
-    if concept.get("quarantined") is True:
+    # 2. Must not be quarantined or marked as failed
+    if concept.get("quarantined") is True or concept.get("quarantine") is True:
         return False, "Concept is marked as quarantined"
     if concept.get("failed") is True or bool(concept.get("rejectionReasons")):
         return False, "Concept contains failure or rejection flags"
 
-    # 4. Mandatory content fields
+    # 3. Review status & approval provenance
+    review_status = concept.get("reviewStatus")
+    approved_by = concept.get("approvedBy")
+    approved_at = concept.get("approvedAt")
+
+    is_human_approved = (
+        bool(approved_by and isinstance(approved_by, str) and approved_by.strip() and approved_by.strip() != "automated_verifier_v1")
+        and bool(approved_at)
+        and (review_status is None or review_status == "approved")
+    )
+    is_auto_approved = (
+        review_status == "auto_published"
+        and approved_by == "automated_verifier_v1"
+    )
+
+    if not is_human_approved and not is_auto_approved:
+        return False, f"Invalid approval provenance: reviewStatus='{review_status}', approvedBy='{approved_by}'"
+
+    # 4. Confidence rules for automated vs. human-approved concepts
+    if is_auto_approved:
+        conf_val = concept.get("compositeConfidence")
+        if conf_val is None:
+            conf_val = concept.get("confidence")
+        if conf_val is not None:
+            try:
+                if float(conf_val) < 0.90:
+                    return False, f"Automated concept composite confidence ({float(conf_val):.2f}) below threshold (0.90)"
+            except (ValueError, TypeError):
+                return False, f"Invalid confidence value format: {conf_val}"
+
+    # 5. Mandatory content fields: title, summary, takeaway
     title = concept.get("title")
     summary = concept.get("summary")
+    takeaway = concept.get("takeaway")
     if not title or not isinstance(title, str) or not title.strip():
         return False, "Concept has empty or missing title"
     if not summary or not isinstance(summary, str) or not summary.strip():
         return False, "Concept has empty or missing summary"
+    if not takeaway or not isinstance(takeaway, str) or not takeaway.strip():
+        return False, "Concept has empty or missing takeaway"
 
-    # 5. Valid bibliographic sources
+    # 6. Valid bibliographic sources with at least one HTTP/HTTPS URL
     sources = concept.get("sources")
     if not sources or not isinstance(sources, list) or len(sources) == 0:
         return False, "Concept has empty or missing sources list"
@@ -100,13 +140,12 @@ def is_concept_eligible(concept: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         if isinstance(s, dict):
             s_title = s.get("title", "")
             s_url = s.get("url", "")
-            s_doi = s.get("doi", "")
-            if s_title and (s_url.startswith("http://") or s_url.startswith("https://") or s_doi):
+            if s_title and isinstance(s_url, str) and (s_url.startswith("http://") or s_url.startswith("https://")):
                 valid_source = True
                 break
 
     if not valid_source:
-        return False, "Concept lacks at least one source with title and valid URL/DOI"
+        return False, "Concept lacks at least one source with title and valid HTTP/HTTPS URL"
 
     return True, None
 
@@ -188,7 +227,17 @@ def rotate_daily_concept(
 
     logger.info(f"=== Starting Daily Concept Rotation [{run_id}] - Date: {rotation_date} (Mode: {mode_label.upper()}) ===")
 
-    store = storage or IngestionStorage(dry_run=dry_run)
+    if storage is not None:
+        store = storage
+    else:
+        # Both live rotation and dry-run simulation require valid Firestore read credentials
+        if not is_firestore_ready():
+            raise RuntimeError(
+                "CRITICAL: Firestore credentials unavailable for daily concept rotation.\n"
+                "Both live rotation and dry-run simulation require valid Firestore read credentials.\n"
+                "Either authenticate with 'firebase login' or provide FIREBASE_SERVICE_ACCOUNT_KEY."
+            )
+        store = IngestionStorage(dry_run=False)
 
     today_config = store.get_today_config()
     current_concept_id = today_config.get("conceptId")
@@ -347,11 +396,28 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 
 def main():
     args = parse_args()
-    result = rotate_daily_concept(
-        dry_run=args.dry_run,
-        target_date=args.date,
-        force=args.force,
-    )
+    try:
+        result = rotate_daily_concept(
+            dry_run=args.dry_run,
+            target_date=args.date,
+            force=args.force,
+        )
+    except Exception as exc:
+        logger.error(f"Daily concept rotation execution failed: {exc}")
+        if args.json:
+            now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            err_result = DailyRotationResult(
+                runId=f"rot_err_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}",
+                mode="dry_run" if args.dry_run else "live",
+                status="failed",
+                rotationDate=args.date or now_str,
+                selectionReason=f"Execution error: {exc}",
+                errors=[str(exc)],
+            )
+            print(err_result.model_dump_json(indent=2))
+            sys.exit(1)
+        else:
+            raise
 
     if args.json:
         print(result.model_dump_json(indent=2))
