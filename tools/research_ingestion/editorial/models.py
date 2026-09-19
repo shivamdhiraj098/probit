@@ -80,6 +80,24 @@ class PublishedConcept(BaseModel):
                 raise ValueError(f"Source URL '{s.url}' must be a valid HTTP or HTTPS link.")
         return v
 
+    @field_validator("introSentence")
+    @classmethod
+    def validate_intro_sentence(cls, v: Optional[str], info) -> Optional[str]:
+        if v is None:
+            return v
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        words = cleaned.split()
+        if len(words) > 25:
+            raise ValueError(
+                f"introSentence must be a short hook sentence of no more than 25 words (got {len(words)} words)."
+            )
+        summary = info.data.get("summary")
+        if summary and cleaned == summary.strip():
+            raise ValueError("introSentence cannot be identical to the full research summary.")
+        return cleaned
+
 
 def format_concept_from_draft(
     draft: Dict[str, Any],
@@ -177,13 +195,21 @@ def format_concept_from_draft(
     v_version = verifier_version or draft.get("verifierVersion") or ("automated_verifier_v1" if reviewer.strip() == "automated_verifier_v1" else None)
     v_time = verified_at or draft.get("verifiedAt") or (iso_time_str if reviewer.strip() == "automated_verifier_v1" else None)
 
-    # Extract intro sentence (first sentence of summary)
+    # Extract intro sentence (first short hook sentence of summary, max 25 words)
     summary_clean = draft.get("summary", "").strip()
-    sent_match = re.search(r"^.*?[.!?](?:\s|$)", summary_clean)
-    if sent_match:
-        intro_sentence = sent_match.group(0).strip()
-    else:
-        intro_sentence = draft.get("takeaway", "").strip()
+    candidate_intro = (draft.get("introSentence") or "").strip()
+
+    # If candidate is missing, identical to the full summary, or longer than 25 words:
+    if not candidate_intro or candidate_intro == summary_clean or len(candidate_intro.split()) > 25:
+        sent_match = re.search(r"^.*?[.!?](?:\s|$)", summary_clean)
+        candidate_intro = sent_match.group(0).strip() if sent_match else draft.get("takeaway", "").strip()
+
+    # Guarantee candidate never exceeds 25 words
+    words = candidate_intro.split()
+    if len(words) > 25:
+        candidate_intro = " ".join(words[:24]).rstrip(".,;:-—–") + "."
+
+    intro_sentence = candidate_intro
 
     refresh_history = list(draft.get("auditHistory") or [])
     if draft.get("previousDraftId"):

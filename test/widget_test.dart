@@ -404,4 +404,134 @@ void main() {
       findsOneWidget,
     );
   });
+
+  test('Concept.sanitizeIntroSentence enforces <= 25 words and falls back safely from full summary', () {
+    const fullSummary =
+        'When given a default choice, most people stick with it. Behavioral scientists study why people '
+        'frequently accept preselected settings in digital environments, consumer contracts, and organizational workflows. '
+        'Across dozens of empirical experiments, researchers find that default options significantly increase adoption rates.';
+
+    // Valid short hook sentence (<= 25 words) remains intact
+    expect(
+      Concept.sanitizeIntroSentence(
+        'When given a default choice, most people stick with it.',
+        fullSummary,
+      ),
+      equals('When given a default choice, most people stick with it.'),
+    );
+
+    // Identical to full summary is sanitized to first sentence (<= 25 words)
+    final sanitizedFromFull = Concept.sanitizeIntroSentence(fullSummary, fullSummary);
+    expect(sanitizedFromFull, equals('When given a default choice, most people stick with it.'));
+    expect(sanitizedFromFull.split(RegExp(r'\s+')).length, lessThanOrEqualTo(25));
+
+    // Overly long intro sentence (> 25 words) is sanitized to first sentence of summary
+    const overlyLongIntro =
+        'This is an exceptionally long introduction sentence that rambles on and on with way too many words '
+        'to ever be considered an acceptable hook for the hero card at all.';
+    final sanitizedFromLong = Concept.sanitizeIntroSentence(overlyLongIntro, fullSummary);
+    expect(sanitizedFromLong, equals('When given a default choice, most people stick with it.'));
+    expect(sanitizedFromLong.split(RegExp(r'\s+')).length, lessThanOrEqualTo(25));
+
+    // If first sentence is also > 25 words, caps at 24 words with a period
+    const summaryWithLongFirstSentence =
+        'Behavioral scientists studying consumer decision making across digital and traditional retail environments discovered that preselected default options dramatically shape choices regardless of financial incentives.';
+    final capped = Concept.sanitizeIntroSentence(summaryWithLongFirstSentence, summaryWithLongFirstSentence);
+    expect(capped.split(RegExp(r'\s+')).length, lessThanOrEqualTo(25));
+    expect(capped.endsWith('.'), isTrue);
+  });
+
+  testWidgets('hero card never displays full summary even if introSentence in model was populated with full summary', (tester) async {
+    const fullSummary =
+        'When given a default choice, most people stick with it. Behavioral scientists study why people '
+        'frequently accept preselected settings in digital environments, consumer contracts, and organizational workflows. '
+        'Across dozens of empirical experiments, researchers find that default options significantly increase adoption rates '
+        'because they conserve mental effort and carry an implied endorsement from the choice architect. Cognitive structure '
+        '(how knowledge is organized in the mind) plays an essential role in how novices evaluate complex trade-offs when '
+        'facing decision fatigue. When individuals lack domain familiarity, thinking through all available options requires '
+        'substantial cognitive effort, making standard alternatives far more appealing. System designers can use this insight '
+        'to set responsible standards that support long-term consumer welfare without restricting user autonomy. However, '
+        'defaults must never replace informed consent or clear transparency. In critical financial and medical decisions, '
+        'individuals frequently override preselected options when high personal stakes or distinct personal preferences are '
+        'present. Understanding these dynamics helps professionals distinguish between simple inertia and deliberate user '
+        'choice across varied operational contexts.';
+
+    // Construct a concept where introSentence contains the full 187-word summary
+    final corruptedConcept = Concept(
+      id: 'corrupted-intro-concept',
+      title: 'Default options shape choices',
+      introSentence: fullSummary,
+      summary: fullSummary,
+      evidenceSummary: 'Meta-analysis of 58 studies and 73,675 participants.',
+      evidenceLevel: 'Meta-analysis',
+      whatResearchFound: const ['Default options increased selection rates across 58 trials.'],
+      whyItMatters: 'Defaults conserve mental effort and serve as implied endorsements.',
+      application: 'Audit default options across client touchpoints.',
+      limitations: const ['Effects diminished when choices involved high financial stakes.'],
+      takeaway: 'Defaults are decisions made in advance for your audience.',
+      reviewedOn: '2026-09-08',
+      sources: const [
+        ConceptSource(
+          title: 'Jachimowicz et al. (2019)',
+          url: 'https://doi.org/10.1017/bpp.2018.43',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: corruptedConcept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final heroCardFinder = find.ancestor(
+      of: find.text('Today’s concept'),
+      matching: find.byType(Card),
+    );
+    expect(heroCardFinder, findsOneWidget);
+
+    // Hero card must only display the sanitized hook sentence (<= 25 words)
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.text('When given a default choice, most people stick with it.'),
+      ),
+      findsOneWidget,
+    );
+
+    // Hero card must NOT display the full summary or subsequent sentences
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.textContaining('Behavioral scientists study why people frequently accept'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: heroCardFinder,
+        matching: find.text(fullSummary),
+      ),
+      findsNothing,
+    );
+
+    // Separate summary card still displays the complete summary
+    final summaryCardFinder = find.ancestor(
+      of: find.text('Summary'),
+      matching: find.byType(Card),
+    );
+    expect(summaryCardFinder, findsOneWidget);
+    expect(
+      find.descendant(
+        of: summaryCardFinder,
+        matching: find.textContaining('Behavioral scientists study why people frequently accept'),
+      ),
+      findsOneWidget,
+    );
+  });
 }

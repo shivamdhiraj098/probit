@@ -332,6 +332,78 @@ class TestPhase3EditorialWorkflow(unittest.TestCase):
         concept_segment = rules_content[concept_rule_idx:concept_rule_idx + 120]
         self.assertIn("allow write: if false;", concept_segment)
 
+    def test_intro_sentence_length_and_separation_validation(self):
+        """IntroSentence must not exceed 25 words and cannot duplicate the full summary."""
+        long_summary = (
+            "When given a default choice, most people stick with it. Behavioral scientists study why people "
+            "frequently accept preselected settings in digital environments, consumer contracts, and organizational "
+            "workflows. Across dozens of empirical experiments, researchers find that default options significantly "
+            "increase adoption rates because they conserve mental effort and carry an implied endorsement from the choice architect. "
+            "Cognitive structure (how knowledge is organized in the mind) plays an essential role in how novices evaluate "
+            "complex trade-offs when facing decision fatigue. When individuals lack domain familiarity, thinking through all "
+            "available options requires substantial cognitive effort, making standard alternatives far more appealing. "
+            "System designers can use this insight to set responsible standards that support long-term consumer welfare "
+            "without restricting user autonomy. However, defaults must never replace informed consent or clear transparency. "
+            "In critical financial and medical decisions, individuals frequently override preselected options when high "
+            "personal stakes or distinct personal preferences are present. Understanding these dynamics helps professionals "
+            "distinguish between simple inertia and deliberate user choice across varied operational contexts."
+        )
+        # Test 1: PublishedConcept rejects introSentence identical to full summary
+        with self.assertRaises(Exception) as ctx:
+            PublishedConcept(
+                id="concept_test_intro",
+                title="Test Title",
+                summary=long_summary,
+                evidenceSummary="Evidence summary.",
+                evidenceLevel="observational",
+                whatResearchFound=["Finding 1"],
+                whyItMatters="Why it matters.",
+                application="Application.",
+                limitations=["Limitation."],
+                takeaway="Takeaway.",
+                reviewedOn="September 19, 2026",
+                sources=[{"title": "Source", "url": "https://doi.org/10.1000/182"}],
+                introSentence=long_summary,
+                sourceDraftId="draft_test",
+                approvedBy="editor@probit.app",
+                approvedAt="2026-09-19T00:00:00Z",
+            )
+        self.assertTrue("introSentence" in str(ctx.exception) or "full research summary" in str(ctx.exception))
+
+        # Test 2: PublishedConcept rejects introSentence > 25 words
+        long_intro = (
+            "This is an introductory sentence that goes on and on and contains far too many words "
+            "to be a concise hook for the hero card exceeding the limit."
+        )
+        with self.assertRaises(Exception) as ctx:
+            PublishedConcept(
+                id="concept_test_intro",
+                title="Test Title",
+                summary=long_summary,
+                evidenceSummary="Evidence summary.",
+                evidenceLevel="observational",
+                whatResearchFound=["Finding 1"],
+                whyItMatters="Why it matters.",
+                application="Application.",
+                limitations=["Limitation."],
+                takeaway="Takeaway.",
+                reviewedOn="September 19, 2026",
+                sources=[{"title": "Source", "url": "https://doi.org/10.1000/182"}],
+                introSentence=long_intro,
+                sourceDraftId="draft_test",
+                approvedBy="editor@probit.app",
+                approvedAt="2026-09-19T00:00:00Z",
+            )
+        self.assertTrue("introSentence" in str(ctx.exception) or "25 words" in str(ctx.exception))
+
+        # Test 3: format_concept_from_draft automatically sanitizes candidate intro that is the full summary or > 25 words
+        draft_with_long_intro = dict(self.sample_draft)
+        draft_with_long_intro["introSentence"] = long_summary
+        concept = format_concept_from_draft(draft_with_long_intro, reviewer="editor@probit.app")
+        self.assertLessEqual(len(concept.introSentence.split()), 25)
+        self.assertNotEqual(concept.introSentence, concept.summary)
+        self.assertEqual(concept.introSentence, "Product experience does not automatically equal consumer expertise.")
+
 
 if __name__ == "__main__":
     unittest.main()

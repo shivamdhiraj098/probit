@@ -489,10 +489,19 @@ class _TodayPageState extends State<TodayPage> {
                         concept.title,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
-                      if (concept.introSentence.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Text(concept.introSentence),
-                      ],
+                      Builder(
+                        builder: (context) {
+                          final heroIntro = Concept.sanitizeIntroSentence(
+                            concept.introSentence,
+                            concept.summary,
+                          );
+                          if (heroIntro.isEmpty) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(heroIntro),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -869,12 +878,10 @@ class Concept {
         .toList();
 
     final summary = data['summary'] as String? ?? '';
-    var introSentence = (data['introSentence'] as String? ?? '').trim();
-    if (introSentence.isEmpty && summary.isNotEmpty) {
-      final match = RegExp(r'^.*?[.!?](?:\s|$)').firstMatch(summary);
-      introSentence =
-          match != null ? match.group(0)!.trim() : summary.split('\n').first.trim();
-    }
+    final introSentence = sanitizeIntroSentence(
+      data['introSentence'] as String?,
+      summary,
+    );
 
     return Concept(
       id: document.id,
@@ -891,6 +898,38 @@ class Concept {
       reviewedOn: data['reviewedOn'] as String? ?? '',
       sources: sources,
     );
+  }
+
+  static String sanitizeIntroSentence(String? rawIntro, String summary) {
+    final cleanSummary = summary.trim();
+    var intro = (rawIntro ?? '').trim();
+    final introWords =
+        intro.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    final isTooLong = introWords.length > 25;
+    final isFullSummary = cleanSummary.isNotEmpty && intro == cleanSummary;
+
+    if (intro.isEmpty || isTooLong || isFullSummary) {
+      if (cleanSummary.isNotEmpty) {
+        final match = RegExp(r'^.*?[.!?](?:\s|$)').firstMatch(cleanSummary);
+        final firstSent = match != null ? match.group(0)!.trim() : '';
+        final firstSentWords =
+            firstSent.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+        if (firstSentWords.isNotEmpty && firstSentWords.length <= 25) {
+          intro = firstSent;
+        } else {
+          final summaryWords = cleanSummary
+              .split(RegExp(r'\s+'))
+              .where((w) => w.isNotEmpty)
+              .toList();
+          final takeCount = summaryWords.length < 24 ? summaryWords.length : 24;
+          intro =
+              '${summaryWords.take(takeCount).join(' ').replaceAll(RegExp(r'[,;:—–.-]+$'), '')}.';
+        }
+      } else {
+        intro = '';
+      }
+    }
+    return intro;
   }
 
   final String id;
