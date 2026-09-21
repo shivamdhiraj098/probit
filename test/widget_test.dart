@@ -728,4 +728,263 @@ void main() {
     // Reset
     tester.view.resetPhysicalSize();
   });
+
+  group('Personalization and Onboarding Tests', () {
+    test('UserProfile: model serialization and sector/tier inference', () {
+      final p1 = UserProfile(
+        designation: 'UX Designer',
+        sectorOrRole: 'Technology / B2B SaaS',
+        ageRange: '25–34',
+        experienceLevel: 'Associate / Junior (1–3 years)',
+      );
+      expect(p1.sectorCategory, 'technology');
+      expect(p1.experienceTier, 'junior');
+
+      final map = p1.toMap();
+      final p1Roundtrip = UserProfile.fromMap(map);
+      expect(p1Roundtrip.designation, 'UX Designer');
+      expect(p1Roundtrip.sectorOrRole, 'Technology / B2B SaaS');
+      expect(p1Roundtrip.sectorCategory, 'technology');
+      expect(p1Roundtrip.ageRange, '25–34');
+      expect(p1Roundtrip.experienceLevel, 'Associate / Junior (1–3 years)');
+      expect(p1Roundtrip.experienceTier, 'junior');
+
+      // Check other inferences
+      final p2 = UserProfile(
+        designation: 'Brand Director',
+        sectorOrRole: 'Consumer Goods & FMCG',
+        ageRange: '45–54',
+        experienceLevel: 'Executive / Director / Veteran (12+ years)',
+      );
+      expect(p2.sectorCategory, 'fmcg');
+      expect(p2.experienceTier, 'executive');
+
+      final p3 = UserProfile(
+        designation: 'Research Fellow',
+        sectorOrRole: 'Higher Education & Academic Research',
+        ageRange: '20–24',
+        experienceLevel: 'Student / Early Explorer (0–1 years)',
+      );
+      expect(p3.sectorCategory, 'academic');
+      expect(p3.experienceTier, 'beginner');
+    });
+
+    test('formatSimpleEnglishSummary: tailors vocabulary scaffolding based on experienceTier', () {
+      const summaryWithGlossing =
+          'When given a default choice, most people stick with it. Cognitive structure (how knowledge is organized in the mind) plays an essential role.';
+
+      // For beginners and juniors: parenthetical definitions (glossing) are retained
+      final beginnerSummary = formatSimpleEnglishSummary(summaryWithGlossing, 'beginner');
+      expect(beginnerSummary, contains('(how knowledge is organized in the mind)'));
+
+      final juniorSummary = formatSimpleEnglishSummary(summaryWithGlossing, 'junior');
+      expect(juniorSummary, contains('(how knowledge is organized in the mind)'));
+
+      // For senior and executive: technical terms are streamlined without introductory glossing
+      final seniorSummary = formatSimpleEnglishSummary(summaryWithGlossing, 'senior');
+      expect(seniorSummary, isNot(contains('(how knowledge is organized in the mind)')));
+      expect(seniorSummary, contains('Cognitive structure plays an essential role.'));
+
+      final execSummary = formatSimpleEnglishSummary(summaryWithGlossing, 'executive');
+      expect(execSummary, isNot(contains('(how knowledge is organized in the mind)')));
+    });
+
+    testWidgets('OnboardingPage: mandatory first-time enforcement (no skip, submit disabled until complete)', (tester) async {
+      UserProfile? savedProfile;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnboardingPage(
+            user: null,
+            isFirstTime: true,
+            onSaved: (p) => savedProfile = p,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Verify header and guidance
+      expect(find.text('Personalize Your Daily Research Paper'), findsOneWidget);
+      expect(find.text('Complete Onboarding & Enter Probit'), findsOneWidget);
+
+      // Verify NO Skip button
+      expect(find.textContaining('Skip'), findsNothing);
+
+      // Verify submit button is disabled initially
+      final submitButtonFinder = find.widgetWithText(FilledButton, 'Complete Onboarding & Enter Probit');
+      expect(tester.widget<FilledButton>(submitButtonFinder).onPressed, isNull);
+
+      // Fill in designation
+      await tester.enterText(find.byType(TextFormField), 'Growth Strategist');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submitButtonFinder).onPressed, isNull);
+
+      // Select sector from Dropdown
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Technology / B2B SaaS').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submitButtonFinder).onPressed, isNull);
+
+      // Select age range ChoiceChip
+      await tester.tap(find.widgetWithText(ChoiceChip, '25–34'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(submitButtonFinder).onPressed, isNull);
+
+      // Select experience level
+      await tester.tap(find.text('Mid-level Practitioner (3–7 years)'));
+      await tester.pumpAndSettle();
+
+      // Submit button must now be enabled
+      expect(tester.widget<FilledButton>(submitButtonFinder).onPressed, isNotNull);
+
+      // Tap submit and verify callback received the profile
+      await tester.tap(submitButtonFinder);
+      await tester.pumpAndSettle();
+
+      expect(savedProfile, isNotNull);
+      expect(savedProfile!.designation, 'Growth Strategist');
+      expect(savedProfile!.sectorOrRole, 'Technology / B2B SaaS');
+      expect(savedProfile!.sectorCategory, 'technology');
+      expect(savedProfile!.ageRange, '25–34');
+      expect(savedProfile!.experienceLevel, 'Mid-level Practitioner (3–7 years)');
+      expect(savedProfile!.experienceTier, 'intermediate');
+    });
+
+    testWidgets('OnboardingPage: allows editing from profile menu (cancel button present, initial values loaded)', (tester) async {
+      final existingProfile = UserProfile(
+        designation: 'Product Marketing Manager',
+        sectorOrRole: 'Agency, Advertising & Media',
+        ageRange: '35–44',
+        experienceLevel: 'Senior / Lead (7–12 years)',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OnboardingPage(
+              user: null,
+              isFirstTime: false,
+              initialProfile: existingProfile,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Update Personalization Profile'), findsOneWidget);
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Save Profile Changes'), findsOneWidget);
+      expect(find.text('Product Marketing Manager'), findsOneWidget);
+    });
+
+    testWidgets('TodayPage: renders personalized methodology primer for junior tier, hides for senior tier', (tester) async {
+      final concept = _createMockConcept();
+
+      // 1. Beginner profile: Methodology Primer is displayed
+      final juniorProfile = UserProfile(
+        designation: 'Junior Marketer',
+        sectorOrRole: 'Consumer Goods & FMCG',
+        ageRange: '20–24',
+        experienceLevel: 'Associate / Junior (1–3 years)',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TodayPage(
+            key: const Key('junior-today'),
+            user: null,
+            initialConcept: concept,
+            initialCompleted: false,
+            initialProfile: juniorProfile,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Methodology Primer for Learners'), findsOneWidget);
+      expect(find.text('Role Perspective: Junior Marketer'), findsOneWidget);
+
+      // 2. Senior profile: Methodology Primer is omitted to keep presentation concise
+      final seniorProfile = UserProfile(
+        designation: 'VP of Marketing',
+        sectorOrRole: 'Consumer Goods & FMCG',
+        ageRange: '45–54',
+        experienceLevel: 'Executive / Director / Veteran (12+ years)',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TodayPage(
+            key: const Key('senior-today'),
+            user: null,
+            initialConcept: concept,
+            initialCompleted: false,
+            initialProfile: seniorProfile,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Methodology Primer for Learners'), findsNothing);
+      expect(find.text('Role Perspective: VP of Marketing'), findsOneWidget);
+    });
+
+    testWidgets('TodayPage: pins matching profession card with recommendation badge in See how this applies modal', (tester) async {
+      final concept = Concept(
+        id: 'test-personalization-guidance',
+        title: 'Default options shape choices',
+        introSentence: 'When given a default choice, most people stick with it.',
+        summary: 'Defaults conserve mental effort and serve as implied endorsements.',
+        evidenceSummary: 'Meta-analysis of 58 studies and 73,675 participants.',
+        evidenceLevel: 'Meta-analysis',
+        whatResearchFound: const ['Default options increased selection rates.'],
+        whyItMatters: 'Defaults conserve mental effort.',
+        application: 'Audit default options across touchpoints.',
+        limitations: const ['Effects diminished when stakes are high.'],
+        takeaway: 'Defaults are decisions made in advance.',
+        reviewedOn: '2026-09-08',
+        sources: const [
+          ConceptSource(
+            title: 'Jachimowicz et al. (2019)',
+            url: 'https://doi.org/10.1017/bpp.2018.43',
+          ),
+        ],
+        professionalApplications: const {
+          'marketing': 'Audit digital opt-in flows to ensure defaults respect user interest.',
+          'product_design': 'Structure onboarding choices so the safest setting is preselected.',
+          'medicine': 'Require active confirmation for critical organ donation preferences.',
+        },
+      );
+
+      final techProfile = UserProfile(
+        designation: 'Lead UI/UX Architect',
+        sectorOrRole: 'Technology / B2B SaaS',
+        ageRange: '25–34',
+        experienceLevel: 'Senior / Lead (7–12 years)',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TodayPage(
+            user: null,
+            initialConcept: concept,
+            initialCompleted: false,
+            initialProfile: techProfile,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final buttonFinder = find.widgetWithText(FilledButton, 'See how this applies');
+      await tester.ensureVisible(buttonFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(buttonFinder);
+      await tester.pumpAndSettle();
+
+      // Product Design & UX is recommended for Technology sector
+      expect(find.text('Recommended for your sector (Technology / B2B SaaS)'), findsOneWidget);
+      expect(find.text('Product Design & UX'), findsOneWidget);
+    });
+  });
 }

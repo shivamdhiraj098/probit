@@ -63,7 +63,7 @@ class ProbitApp extends StatelessWidget {
           }
 
           final user = snapshot.data;
-          return user == null ? const SignInPage() : TodayPage(user: user);
+          return user == null ? const SignInPage() : AppRootGate(user: user);
         },
       ),
     );
@@ -150,18 +150,476 @@ class _SignInPageState extends State<SignInPage> {
   }
 }
 
+class AppRootGate extends StatelessWidget {
+  const AppRootGate({super.key, required this.user});
+
+  final User user;
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        final data = snapshot.data?.data();
+        final onboardingCompleted = data?['onboardingCompleted'] == true;
+
+        if (!onboardingCompleted) {
+          return OnboardingPage(user: user, isFirstTime: true);
+        }
+
+        final rawProfile = data?['profile'] as Map<String, dynamic>?;
+        final profile =
+            rawProfile != null ? UserProfile.fromMap(rawProfile) : null;
+
+        return TodayPage(user: user, initialProfile: profile);
+      },
+    );
+  }
+}
+
+class OnboardingPage extends StatefulWidget {
+  const OnboardingPage({
+    super.key,
+    required this.user,
+    this.isFirstTime = true,
+    this.initialProfile,
+    this.onSaved,
+    this.scrollController,
+  });
+
+  final User? user;
+  final bool isFirstTime;
+  final UserProfile? initialProfile;
+  final ValueChanged<UserProfile>? onSaved;
+  final ScrollController? scrollController;
+
+  @override
+  State<OnboardingPage> createState() => _OnboardingPageState();
+}
+
+class _OnboardingPageState extends State<OnboardingPage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _designationController;
+  String? _selectedSector;
+  String? _selectedAgeRange;
+  String? _selectedExperience;
+  bool _saving = false;
+  String? _error;
+
+  static const List<String> availableSectors = [
+    'Technology / B2B SaaS',
+    'E-commerce & Retail',
+    'Financial Services & Fintech',
+    'Healthcare & Biotech',
+    'Consumer Goods & FMCG',
+    'Agency, Advertising & Media',
+    'Management Consulting & Strategy',
+    'Higher Education & Academic Research',
+    'Other / Independent Business',
+  ];
+
+  static const List<String> availableAgeRanges = [
+    'Under 20',
+    '20–24',
+    '25–34',
+    '35–44',
+    '45–54',
+    '55+',
+  ];
+
+  static const List<String> availableExperienceLevels = [
+    'Student / Early Explorer (0–1 years)',
+    'Associate / Junior (1–3 years)',
+    'Mid-level Practitioner (3–7 years)',
+    'Senior / Lead (7–12 years)',
+    'Executive / Director / Veteran (12+ years)',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _designationController = TextEditingController(
+      text: widget.initialProfile?.designation ?? '',
+    );
+    _selectedSector = widget.initialProfile?.sectorOrRole;
+    _selectedAgeRange = widget.initialProfile?.ageRange;
+    _selectedExperience = widget.initialProfile?.experienceLevel;
+
+    _designationController.addListener(() {
+      setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _designationController.dispose();
+    super.dispose();
+  }
+
+  bool get _isFormValid {
+    final des = _designationController.text.trim();
+    return des.length >= 2 &&
+        _selectedSector != null &&
+        _selectedSector!.isNotEmpty &&
+        _selectedAgeRange != null &&
+        _selectedAgeRange!.isNotEmpty &&
+        _selectedExperience != null &&
+        _selectedExperience!.isNotEmpty;
+  }
+
+  Future<void> _submit() async {
+    if (!_isFormValid || _saving) return;
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final profile = UserProfile(
+      designation: _designationController.text.trim(),
+      sectorOrRole: _selectedSector!,
+      ageRange: _selectedAgeRange!,
+      experienceLevel: _selectedExperience!,
+    );
+
+    try {
+      final user = widget.user;
+      if (user != null) {
+        final now = FieldValue.serverTimestamp();
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'onboardingCompleted': true,
+          if (widget.isFirstTime) 'onboardingCompletedAt': now,
+          'profileUpdatedAt': now,
+          'profile': profile.toMap(),
+        }, SetOptions(merge: true));
+      }
+
+      widget.onSaved?.call(profile);
+
+      if (!widget.isFirstTime && mounted) {
+        Navigator.of(context).pop();
+      } else if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not save your profile. Please try again.';
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 640),
+      child: SingleChildScrollView(
+        controller: widget.scrollController,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                color: const Color(0xFFEEF4FF),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: const BorderSide(color: Color(0xFFC7D7FE)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1E3A8A),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Icon(
+                              Icons.tune,
+                              color: Colors.white,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              widget.isFirstTime
+                                  ? 'Personalize Your Daily Research Paper'
+                                  : 'Update Personalization Profile',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF1E3A8A),
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        widget.isFirstTime
+                            ? 'Welcome! Probit delivers one bite-sized, peer-reviewed marketing paper every day. Tell us about your background so we can tailor the terminology, background depth, and application context to your role.'
+                            : 'Adjust how research summaries and practical takeaways are tailored to your current role and domain.',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          height: 1.5,
+                          color: Color(0xFF334155),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                '1. Designation or Job Title *',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+              ),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _designationController,
+                decoration: const InputDecoration(
+                  hintText: 'e.g. Brand Strategist, Marketing Lead, Student',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+                textCapitalization: TextCapitalization.words,
+              ),
+              const SizedBox(height: 20),
+              Text(
+                '2. Sector, Field, or Business Type *',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+              ),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: availableSectors.contains(_selectedSector) ? _selectedSector : null,
+                decoration: const InputDecoration(
+                  hintText: 'Select your sector or business type',
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+                items: availableSectors.map((sector) {
+                  return DropdownMenuItem<String>(
+                    value: sector,
+                    child: Text(sector),
+                  );
+                }).toList(),
+                onChanged: (val) {
+                  setState(() => _selectedSector = val);
+                },
+              ),
+              const SizedBox(height: 20),
+              Text(
+                '3. Age Range *',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: availableAgeRanges.map((age) {
+                  final isSelected = _selectedAgeRange == age;
+                  return ChoiceChip(
+                    label: Text(age),
+                    selected: isSelected,
+                    onSelected: (selected) {
+                      setState(() {
+                        _selectedAgeRange = selected ? age : null;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                '4. Experience Level *',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+              ),
+              const SizedBox(height: 8),
+              Column(
+                children: availableExperienceLevels.map((exp) {
+                  final isSelected = _selectedExperience == exp;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      onTap: () {
+                        setState(() => _selectedExperience = exp);
+                      },
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isSelected ? const Color(0xFFEFF6FF) : Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: isSelected ? const Color(0xFF2563EB) : const Color(0xFFCBD5E1),
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                              color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF94A3B8),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                exp,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                  color: isSelected ? const Color(0xFF1E3A8A) : const Color(0xFF334155),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: const [
+                    Icon(Icons.lock_outline, size: 16, color: Color(0xFF64748B)),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Stored privately under your personal account. Never shared publicly.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.red, fontSize: 13),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+              const SizedBox(height: 24),
+              if (widget.isFirstTime)
+                FilledButton.icon(
+                  onPressed: _isFormValid && !_saving ? _submit : null,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.arrow_forward),
+                  label: Text(
+                    _saving ? 'Saving profile...' : 'Complete Onboarding & Enter Probit',
+                  ),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _saving ? null : () => Navigator.of(context).pop(),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _isFormValid && !_saving ? _submit : null,
+                        child: Text(_saving ? 'Saving...' : 'Save Profile Changes'),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (widget.isFirstTime) {
+      return PopScope(
+        canPop: false,
+        child: Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            title: const Text('Probit Onboarding'),
+          ),
+          body: SafeArea(
+            child: Center(child: content),
+          ),
+        ),
+      );
+    }
+
+    return content;
+  }
+}
+
 class TodayPage extends StatefulWidget {
   const TodayPage({
     super.key,
     required this.user,
     this.initialConcept,
     this.initialCompleted,
+    this.initialProfile,
     this.onCompleted,
   });
 
   final User? user;
   final Concept? initialConcept;
   final bool? initialCompleted;
+  final UserProfile? initialProfile;
   final VoidCallback? onCompleted;
 
   @override
@@ -171,6 +629,7 @@ class TodayPage extends StatefulWidget {
 class _TodayPageState extends State<TodayPage> {
   final ScrollController _scrollController = ScrollController();
   Concept? _concept;
+  UserProfile? _userProfile;
   bool _loadingConcept = true;
   bool _completed = false;
   bool _savingCompletion = false;
@@ -180,6 +639,7 @@ class _TodayPageState extends State<TodayPage> {
   @override
   void initState() {
     super.initState();
+    _userProfile = widget.initialProfile;
     _scrollController.addListener(_onScroll);
     if (widget.initialConcept != null) {
       _concept = widget.initialConcept;
@@ -191,6 +651,20 @@ class _TodayPageState extends State<TodayPage> {
     } else {
       unawaited(_saveLearnerProfile());
       unawaited(_loadConcept());
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TodayPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialProfile != oldWidget.initialProfile) {
+      _userProfile = widget.initialProfile;
+    }
+    if (widget.initialConcept != oldWidget.initialConcept) {
+      _concept = widget.initialConcept;
+    }
+    if (widget.initialCompleted != oldWidget.initialCompleted) {
+      _completed = widget.initialCompleted ?? false;
     }
   }
 
@@ -306,15 +780,20 @@ class _TodayPageState extends State<TodayPage> {
           .collection('users')
           .doc(user.uid)
           .get();
+      final data = snapshot.data();
       final ids =
-          (snapshot.data()?['completedConceptIds'] as List?)
+          (data?['completedConceptIds'] as List?)
               ?.whereType<String>()
               .toSet() ??
           <String>{};
+      final rawProfile = data?['profile'] as Map<String, dynamic>?;
       if (mounted) {
         setState(() {
           _completed = ids.contains(conceptId);
           _completedCount = ids.length;
+          if (_userProfile == null && rawProfile != null) {
+            _userProfile = UserProfile.fromMap(rawProfile);
+          }
         });
       }
     } catch (error) {
@@ -479,6 +958,58 @@ class _TodayPageState extends State<TodayPage> {
                   ),
                 ),
                 const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Your personalization profile',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: const Color(0xFF0F172A),
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).pop();
+                              _showEditProfileModal();
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text('Edit profile'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (_userProfile != null) ...[
+                        _ProfileFieldRow(label: 'Designation', value: _userProfile!.designation),
+                        const SizedBox(height: 6),
+                        _ProfileFieldRow(label: 'Sector', value: _userProfile!.sectorOrRole),
+                        const SizedBox(height: 6),
+                        _ProfileFieldRow(label: 'Experience', value: _userProfile!.experienceLevel),
+                        const SizedBox(height: 6),
+                        _ProfileFieldRow(label: 'Age Range', value: _userProfile!.ageRange),
+                      ] else ...[
+                        const Text(
+                          'Profile details pending configuration.',
+                          style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
                 _ProgressRow(
                   label: 'Today\'s status',
                   value: _completed ? 'Complete' : 'Not yet',
@@ -516,6 +1047,35 @@ class _TodayPageState extends State<TodayPage> {
     );
   }
 
+  void _showEditProfileModal() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.9,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (context, scrollController) {
+            return OnboardingPage(
+              user: widget.user,
+              isFirstTime: false,
+              initialProfile: _userProfile,
+              scrollController: scrollController,
+              onSaved: (updatedProfile) {
+                if (mounted) {
+                  setState(() => _userProfile = updatedProfile);
+                }
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
   void _showApplicationModal(BuildContext context, Concept concept) {
     showModalBottomSheet<void>(
       context: context,
@@ -531,6 +1091,7 @@ class _TodayPageState extends State<TodayPage> {
             return _ApplicationGuidanceView(
               concept: concept,
               scrollController: scrollController,
+              userProfile: _userProfile,
             );
           },
         );
@@ -696,12 +1257,55 @@ class _TodayPageState extends State<TodayPage> {
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 12),
-                      Text(formatSimpleEnglishSummary(concept.summary)),
+                      Text(formatSimpleEnglishSummary(concept.summary, _userProfile?.experienceTier)),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 16),
+              if (_userProfile != null && (_userProfile!.experienceTier == 'beginner' || _userProfile!.experienceTier == 'junior')) ...[
+                Card(
+                  color: const Color(0xFFF1F5F9),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.lightbulb_outline, size: 20, color: Color(0xFF1E3A8A)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Methodology Primer for Learners',
+                                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: const Color(0xFF1E3A8A),
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _getMethodologyPrimerText(concept.evidenceLevel),
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Color(0xFF334155),
+                                  height: 1.45,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -788,6 +1392,48 @@ class _TodayPageState extends State<TodayPage> {
                         ),
                         const SizedBox(height: 12),
                         Text(concept.application),
+                        if (_userProfile != null) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEEF4FF),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFC7D7FE)),
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.work_outline, size: 18, color: Color(0xFF1E40AF)),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Role Perspective: ${_userProfile!.designation}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF1E40AF),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _getRolePerspectiveText(_userProfile!.sectorCategory, _userProfile!.designation),
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF1E3A8A),
+                                          height: 1.45,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -965,6 +1611,42 @@ class _TodayPageState extends State<TodayPage> {
   ),
 );
   }
+
+  String _getMethodologyPrimerText(String evidenceLevel) {
+    final el = evidenceLevel.toLowerCase();
+    if (el.contains('meta-analysis') || el.contains('systematic review')) {
+      return 'This paper aggregates findings across dozens of independent empirical investigations to identify robust, statistically significant effect sizes.';
+    }
+    if (el.contains('experiment') || el.contains('trial') || el.contains('randomized')) {
+      return 'This study employs controlled experimental methodology with random assignment to isolate causal effects from confounding variables.';
+    }
+    if (el.contains('survey') || el.contains('observational') || el.contains('correlat')) {
+      return 'This research uses quantitative observational data to evaluate associations between behavioral factors in real-world contexts.';
+    }
+    return 'This peer-reviewed research uses formal academic methodology ($evidenceLevel) to test underlying behavioral mechanisms.';
+  }
+
+  String _getRolePerspectiveText(String sectorCategory, String designation) {
+    final title = designation.isNotEmpty ? designation : 'professional';
+    switch (sectorCategory) {
+      case 'technology':
+        return 'As a $title in tech and product design, consider how user interface conversational cues, automated messaging, and algorithmic interactions set user expectations.';
+      case 'retail':
+      case 'fmcg':
+        return 'In retail and consumer goods as a $title, evaluate how point-of-sale communication, customer service tone, and packaging narratives shape customer trust.';
+      case 'healthcare':
+        return 'In healthcare as a $title, consider how empathetic communication protocols and transparent informational framing affect patient engagement.';
+      case 'finance':
+        return 'In financial services as a $title, focus on how transparent, reliable messaging reduces perceived risk and builds institutional credibility.';
+      case 'consulting':
+        return 'In consulting and strategy as a $title, analyze how client-facing recommendations translate these behavioral principles into measurable organizational initiatives.';
+      case 'academic':
+        return 'In academic and research settings as a $title, examine how the study’s theoretical framework and measurement constructs relate to adjacent behavioral literature.';
+      case 'marketing':
+      default:
+        return 'In marketing and brand leadership as a $title, consider how these findings inform your creative positioning, messaging clarity, and relationship-building campaigns.';
+    }
+  }
 }
 
 class _ProgressRow extends StatelessWidget {
@@ -985,15 +1667,199 @@ class _ProgressRow extends StatelessWidget {
   }
 }
 
+class UserProfile {
+  UserProfile({
+    required this.designation,
+    required this.sectorOrRole,
+    required this.ageRange,
+    required this.experienceLevel,
+    String? sectorCategory,
+    String? experienceTier,
+  })  : sectorCategory = sectorCategory ?? _inferSectorCategory(sectorOrRole),
+        experienceTier = experienceTier ?? _inferExperienceTier(experienceLevel);
+
+  final String designation;
+  final String sectorOrRole;
+  final String sectorCategory;
+  final String ageRange;
+  final String experienceLevel;
+  final String experienceTier;
+
+  factory UserProfile.fromMap(Map<String, dynamic> map) {
+    return UserProfile(
+      designation: (map['designation'] as String? ?? '').trim(),
+      sectorOrRole: (map['sectorOrRole'] as String? ?? '').trim(),
+      sectorCategory: (map['sectorCategory'] as String? ?? '').trim(),
+      ageRange: (map['ageRange'] as String? ?? '').trim(),
+      experienceLevel: (map['experienceLevel'] as String? ?? '').trim(),
+      experienceTier: (map['experienceTier'] as String? ?? '').trim(),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'designation': designation,
+      'sectorOrRole': sectorOrRole,
+      'sectorCategory': sectorCategory,
+      'ageRange': ageRange,
+      'experienceLevel': experienceLevel,
+      'experienceTier': experienceTier,
+    };
+  }
+
+  static String _inferSectorCategory(String sector) {
+    final s = sector.toLowerCase();
+    if (s.contains('tech') ||
+        s.contains('saas') ||
+        s.contains('software') ||
+        s.contains('product design') ||
+        s.contains('digital product')) {
+      return 'technology';
+    }
+    if (s.contains('retail') ||
+        s.contains('e-commerce') ||
+        s.contains('ecommerce') ||
+        s.contains('store')) {
+      return 'retail';
+    }
+    if (s.contains('fmcg') ||
+        s.contains('consumer goods') ||
+        s.contains('packaged goods')) {
+      return 'fmcg';
+    }
+    if (s.contains('health') ||
+        s.contains('biotech') ||
+        s.contains('pharma') ||
+        s.contains('medicine') ||
+        s.contains('clinical')) {
+      return 'healthcare';
+    }
+    if (s.contains('finan') ||
+        s.contains('bank') ||
+        s.contains('fintech') ||
+        s.contains('invest')) {
+      return 'finance';
+    }
+    if (s.contains('consult') ||
+        s.contains('strategy') ||
+        s.contains('advisory')) {
+      return 'consulting';
+    }
+    if (s.contains('market') ||
+        s.contains('advert') ||
+        s.contains('brand') ||
+        s.contains('agency') ||
+        s.contains('media')) {
+      return 'marketing';
+    }
+    if (s.contains('educat') ||
+        s.contains('academ') ||
+        s.contains('research') ||
+        s.contains('student') ||
+        s.contains('profess') ||
+        s.contains('univers')) {
+      return 'academic';
+    }
+    return 'general';
+  }
+
+  static String _inferExperienceTier(String level) {
+    final l = level.toLowerCase();
+    if (l.contains('student') ||
+        l.contains('early explorer') ||
+        l.contains('0–1') ||
+        l.contains('0-1')) {
+      return 'beginner';
+    }
+    if (l.contains('associate') ||
+        l.contains('junior') ||
+        l.contains('1–3') ||
+        l.contains('1-3')) {
+      return 'junior';
+    }
+    if (l.contains('mid-level') ||
+        l.contains('practitioner') ||
+        l.contains('3–7') ||
+        l.contains('3-7')) {
+      return 'intermediate';
+    }
+    if (l.contains('senior') ||
+        l.contains('lead') ||
+        l.contains('7–12') ||
+        l.contains('7-12')) {
+      return 'senior';
+    }
+    if (l.contains('executive') ||
+        l.contains('director') ||
+        l.contains('veteran') ||
+        l.contains('12+')) {
+      return 'executive';
+    }
+    return 'intermediate';
+  }
+}
+
+class _ProfileFieldRow extends StatelessWidget {
+  const _ProfileFieldRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 90,
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: Color(0xFF64748B),
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF1E293B),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 const Map<String, String> safeAcademicGlossaryFallback = {
   'discriminant validity': 'evidence that two concepts are genuinely different',
   'convergent validity': 'evidence that two related measures agree with each other',
   'meta-analysis': 'a study combining data from multiple experiments',
+  'cognitive structure': 'how knowledge is organized in the mind',
 };
 
-String formatSimpleEnglishSummary(String text) {
+String formatSimpleEnglishSummary(String text, [String? experienceTier]) {
   if (text.isEmpty) return text;
   var result = text;
+
+  if (experienceTier == 'senior' || experienceTier == 'executive') {
+    // For senior / executive audience, remove parenthetical glossing of standard terms to keep presentation concise
+    for (final entry in safeAcademicGlossaryFallback.entries) {
+      final term = entry.key;
+      final explanation = entry.value;
+      final glossedPattern = RegExp(
+        '\\b(${RegExp.escape(term)})\\s*\\(${RegExp.escape(explanation)}\\)',
+        caseSensitive: false,
+      );
+      result = result.replaceAllMapped(glossedPattern, (m) => m.group(1)!);
+    }
+    return result;
+  }
 
   for (final entry in safeAcademicGlossaryFallback.entries) {
     final term = entry.key;
@@ -1247,10 +2113,12 @@ class _ApplicationGuidanceView extends StatelessWidget {
   const _ApplicationGuidanceView({
     required this.concept,
     required this.scrollController,
+    this.userProfile,
   });
 
   final Concept concept;
   final ScrollController scrollController;
+  final UserProfile? userProfile;
 
   static const Map<String, String> _professionLabels = {
     'marketing': 'Marketing & Communications',
@@ -1269,6 +2137,38 @@ class _ApplicationGuidanceView extends StatelessWidget {
     'product_design': Icons.design_services_outlined,
     'business': Icons.business_center_outlined,
   };
+
+  static const Map<String, List<String>> _sectorToProfKeys = {
+    'technology': ['product_design', 'business'],
+    'marketing': ['marketing', 'business'],
+    'retail': ['marketing', 'business'],
+    'fmcg': ['marketing', 'business'],
+    'healthcare': ['medicine', 'psychology'],
+    'finance': ['business', 'marketing'],
+    'consulting': ['business', 'marketing'],
+    'academic': ['education', 'psychology'],
+  };
+
+  List<MapEntry<String, String>> _orderedApplications() {
+    final entries = concept.professionalApplications.entries.toList();
+    if (userProfile == null) return entries;
+
+    final targetKeys = _sectorToProfKeys[userProfile!.sectorCategory] ?? ['marketing'];
+    entries.sort((a, b) {
+      final aMatch = targetKeys.contains(a.key);
+      final bMatch = targetKeys.contains(b.key);
+      if (aMatch && !bMatch) return -1;
+      if (!aMatch && bMatch) return 1;
+      return 0;
+    });
+    return entries;
+  }
+
+  bool _isRecommended(String key) {
+    if (userProfile == null) return false;
+    final targetKeys = _sectorToProfKeys[userProfile!.sectorCategory] ?? ['marketing'];
+    return targetKeys.contains(key);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1344,8 +2244,13 @@ class _ApplicationGuidanceView extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           if (hasVerifiedProfApps)
-            for (final entry in concept.professionalApplications.entries) ...[
-              _buildProfessionCard(context, entry.key, entry.value),
+            for (final entry in _orderedApplications()) ...[
+              _buildProfessionCard(
+                context,
+                entry.key,
+                entry.value,
+                isRecommended: _isRecommended(entry.key),
+              ),
               const SizedBox(height: 12),
             ]
           else ...[
@@ -1392,7 +2297,12 @@ class _ApplicationGuidanceView extends StatelessWidget {
     );
   }
 
-  Widget _buildProfessionCard(BuildContext context, String key, String content) {
+  Widget _buildProfessionCard(
+    BuildContext context,
+    String key,
+    String content, {
+    bool isRecommended = false,
+  }) {
     final label = _professionLabels[key] ??
         key
             .replaceAll('_', ' ')
@@ -1404,24 +2314,55 @@ class _ApplicationGuidanceView extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isRecommended ? const Color(0xFFF0FDF4) : Colors.white,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(
+          color: isRecommended ? const Color(0xFF86EFAC) : const Color(0xFFE2E8F0),
+          width: isRecommended ? 1.5 : 1.0,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (isRecommended && userProfile != null) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFDCFCE7),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.star, size: 14, color: Color(0xFF15803D)),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Recommended for your sector (${userProfile!.sectorOrRole.isNotEmpty ? userProfile!.sectorOrRole : userProfile!.designation})',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF15803D),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Row(
             children: [
-              Icon(icon, size: 20, color: const Color(0xFF2563EB)),
+              Icon(icon, size: 20, color: isRecommended ? const Color(0xFF15803D) : const Color(0xFF2563EB)),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 15,
-                    color: Color(0xFF0F172A),
+                    color: isRecommended ? const Color(0xFF14532D) : const Color(0xFF0F172A),
                   ),
                 ),
               ),
