@@ -51,8 +51,13 @@ class CorrectionPassSummary(BaseModel):
 
 def rewrite_causal_statement(text: str) -> str:
     """Rewrite unsupported causal claims into measured, evidence-aligned language."""
-    # Pattern 1: Categorical causal claims regarding verbal embodiment and brand outcomes
-    if "verbal embodiment in ai interfaces leads to" in text.lower() or "leads to more favorable behavioral brand outcomes" in text.lower():
+    lower_text = text.lower()
+    # Pattern 1: Causal claims or previously ungrounded phrasing regarding verbal embodiment and brand outcomes
+    if any(k in lower_text for k in [
+        "across four experimental studies",
+        "verbal embodiment in ai interfaces leads to",
+        "leads to more favorable behavioral brand outcomes",
+    ]):
         return (
             "Converging evidence from four studies demonstrates that three core dialogue properties "
             "(turn-taking, turn initiation, and conversational grounding) enhance an interface's perceived humanness, "
