@@ -248,6 +248,27 @@ class TestPhase2Drafting(unittest.TestCase):
         self.assertIn(orig_id, self.storage.drafts_cache)
         self.assertIn(rev2_id, self.storage.drafts_cache)
 
+    def test_draft_optional_professional_applications(self):
+        """Rule: ConceptDraft supports optional, validated professionalApplications dictionary."""
+        draft_dict = self.ai_client.generate_draft([self.sample_eligible_record])
+        self.assertIn("professionalApplications", draft_dict)
+        prof_apps = draft_dict["professionalApplications"]
+        self.assertIn("marketing", prof_apps)
+        self.assertIn("product_design", prof_apps)
+        self.assertIn("psychology", prof_apps)
+
+        # Valid model instantiation
+        draft_model = ConceptDraft(**draft_dict)
+        self.assertEqual(draft_model.professionalApplications["marketing"], prof_apps["marketing"])
+
+        # Rejects trivial string (<10 chars)
+        invalid_dict = dict(draft_dict)
+        invalid_dict["professionalApplications"] = {"education": "Too short"}
+        with self.assertRaises(ValueError) as ctx:
+            ConceptDraft(**invalid_dict)
+        self.assertIn("must be at least 10 characters", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
+

@@ -39,6 +39,11 @@ Strict Grounding & Anti-Hallucination Rules:
    - "summary": The full 150-220 word cohesive overview with parenthetical term explanations.
    - "whatResearchFound": Concrete bullet points of empirical findings only. Must be strictly supported by the source text.
    - "howYouMightApplyIt": Practical applications and managerial inferences. These may be AI-derived strategic recommendations or translations for decision-makers (e.g. "Consider...", "Teams can test..."), but must be clearly framed as practical recommendations and NEVER presented as direct empirical research findings of the paper.
+   - "professionalApplications": Optional dictionary of conservative, disciplined translations for specific fields (e.g. "psychology", "medicine", "education", "product_design", "marketing", "business").
+     * ONLY provide entries where the paper's core behavioral or empirical principles genuinely apply in practice.
+     * Do NOT force or invent applications for fields where the connection is tenuous or fabricated. Omit disciplines that do not naturally apply.
+     * NEVER invent claims, participants, clinical trials, or statistics.
+     * Frame each entry as a practical translation (e.g. "Structure onboarding choices so...", "Require active confirmation in critical clinical settings...").
    - "limitations": Explicit boundary conditions, generalizability limits, or methodological caveats.
 5. If evidence is mixed, correlational, observational, preliminary, or has small sample caveats, you MUST note this in "limitations" and set "evidenceLevel" accurately.
 6. If the study findings are unclear, contradictory, or insufficient to draw a reliable professional lesson, you MUST set "reviewStatus": "needs_review" and explain why in "evidenceSummary".
@@ -63,6 +68,13 @@ Produce a single valid JSON object with the following schema:
     "Practical takeaway 1 for marketing/branding/decision architecture",
     "Practical takeaway 2 for marketing/branding/decision architecture"
   ],
+  "professionalApplications": {{
+    "marketing": "Optional practical takeaway for marketing/communications",
+    "product_design": "Optional practical takeaway for UX/product architecture",
+    "psychology": "Optional practical takeaway for behavioral science",
+    "education": "Optional practical takeaway for pedagogy/learning design",
+    "medicine": "Optional practical takeaway for healthcare workflows"
+  }},
   "limitations": [
     "Explicit boundary condition, generalizability limit, or methodological caveat mentioned in the research"
   ],
@@ -287,6 +299,12 @@ class MockDraftSynthesizer:
         else:
             summary = summary_raw
 
+        prof_apps = {
+            "marketing": f"Audit default options across {main_subtopic.lower()} touchpoints to align with consumer cognitive structures.",
+            "product_design": "Structure interface choices so the safest, highest-utility setting is preselected by default.",
+            "psychology": "Recognize that cognitive load influences decision fatigue and reliance on standard default settings.",
+        }
+
         draft_dict = {
             "title": concept_title,
             "summary": summary,
@@ -294,6 +312,7 @@ class MockDraftSynthesizer:
             "evidenceLevel": evidence_level,
             "whatResearchFound": findings[:3],
             "howYouMightApplyIt": takeaways,
+            "professionalApplications": prof_apps,
             "limitations": limitations,
             "sources": sources,
             "sourceRecordIds": source_record_ids,

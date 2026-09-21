@@ -199,11 +199,27 @@ class IngestionStorage:
             logger.error(f"Failed to update draft '{draft_id}': {exc}")
             raise RuntimeError(f"Failed to update draft '{draft_id}': {exc}") from exc
 
-    def save_published_concept(self, concept_data: Dict[str, Any]) -> str:
-        """Idempotently save an approved lesson into the learner-facing 'concepts' collection."""
+    def save_published_concept(
+        self,
+        concept_data: Dict[str, Any],
+        allow_overwrite: bool = False,
+    ) -> str:
+        """Save an approved lesson into the learner-facing 'concepts' collection.
+        
+        Safeguard: Existing published concepts are NOT rewritten automatically unless
+        allow_overwrite=True is explicitly specified.
+        """
         concept_id = concept_data.get("id")
         if not concept_id:
             raise ValueError("Concept must have a valid 'id' specified.")
+
+        existing = self.fetch_published_concept(concept_id)
+        if existing and not allow_overwrite:
+            logger.info(
+                f"Safeguard: Concept '{concept_id}' already exists in published concepts collection. "
+                "Automatic rewrite skipped to preserve existing published concept intact."
+            )
+            return concept_id
 
         now = datetime.now(timezone.utc)
         concept_data["publishedAt"] = now

@@ -534,8 +534,142 @@ class TestPhase4VerificationPipeline(unittest.TestCase):
         self.assertEqual(updated_draft["verifierModel"], "deterministic_auditor_v1")
         self.assertIsNotNone(updated_draft["verifiedAt"])
 
+    def test_grounding_accepts_grounded_profession_applications(self):
+        """Rule: Grounded profession-specific applications pass verification and publish."""
+        draft = dict(self.sample_draft)
+        draft_id = "draft_with_prof_apps"
+        draft["id"] = draft_id
+        draft["documentId"] = draft_id
+        draft["professionalApplications"] = {
+            "marketing": "Audit customer touchpoints to align choice defaults with consumer cognitive structures.",
+            "product_design": "Structure interface flows so the safest setting is preselected for novice users.",
+        }
+        self.storage.save_draft(draft)
+
+        eval_res = verify_and_evaluate_draft(
+            storage=self.storage,
+            draft_id=draft_id,
+            auto_publish=True,
+            force_deterministic_grounding=True,
+        )
+        self.assertTrue(eval_res.passed)
+        self.assertTrue(eval_res.autoPublished)
+        self.assertIn("marketing", eval_res.groundingResult.verifiedProfessionalApplications)
+        self.assertIn("product_design", eval_res.groundingResult.verifiedProfessionalApplications)
+        self.assertEqual(len(eval_res.groundingResult.rejectedProfessionalApplications), 0)
+
+        # Published concept retains verified applications
+        pub_concept = self.storage.fetch_published_concept(eval_res.publishedConceptId)
+        self.assertIsNotNone(pub_concept)
+        self.assertEqual(len(pub_concept.get("professionalApplications", {})), 2)
+        self.assertIn("marketing", pub_concept["professionalApplications"])
+        self.assertIn("product_design", pub_concept["professionalApplications"])
+
+    def test_grounding_prunes_unsupported_profession_applications(self):
+        """Rule: Unsupported/invented recommendations are pruned while grounded applications are preserved."""
+        draft = dict(self.sample_draft)
+        draft_id = "draft_with_ungrounded_apps"
+        draft["id"] = draft_id
+        draft["documentId"] = draft_id
+        draft["professionalApplications"] = {
+            # Grounded translation:
+            "marketing": "Audit customer touchpoints to align choice defaults with consumer cognitive structures.",
+            # Fabricated statistic:
+            "medicine": "Reduces clinical prescribing errors by 88.5% across 4,200 hospitals.",
+            # Causal overstatement in observational paper:
+            "psychology": "Proves that default options definitively cause long-term personality transformation.",
+        }
+        self.storage.save_draft(draft)
+
+        eval_res = verify_and_evaluate_draft(
+            storage=self.storage,
+            draft_id=draft_id,
+            auto_publish=True,
+            force_deterministic_grounding=True,
+        )
+        self.assertTrue(eval_res.passed)
+        self.assertTrue(eval_res.autoPublished)
+
+        # Only marketing passed
+        self.assertIn("marketing", eval_res.groundingResult.verifiedProfessionalApplications)
+        self.assertNotIn("medicine", eval_res.groundingResult.verifiedProfessionalApplications)
+        self.assertNotIn("psychology", eval_res.groundingResult.verifiedProfessionalApplications)
+
+        # Medicine and psychology were rejected
+        self.assertIn("medicine", eval_res.groundingResult.rejectedProfessionalApplications)
+        self.assertIn("psychology", eval_res.groundingResult.rejectedProfessionalApplications)
+
+        # Stored published concept contains ONLY the 1 verified application
+        pub_concept = self.storage.fetch_published_concept(eval_res.publishedConceptId)
+        self.assertEqual(len(pub_concept["professionalApplications"]), 1)
+        self.assertIn("marketing", pub_concept["professionalApplications"])
+        self.assertNotIn("medicine", pub_concept["professionalApplications"])
+
+    def test_grounding_safe_fallback_when_all_applications_rejected(self):
+        """Rule: When all profession applications fail verification, concept publishes with empty map for safe client fallback."""
+        draft = dict(self.sample_draft)
+        draft_id = "draft_with_all_rejected_apps"
+        draft["id"] = draft_id
+        draft["documentId"] = draft_id
+        draft["professionalApplications"] = {
+            # Fabricated statistic 1:
+            "medicine": "Prevents 97.4% of surgical errors in 12,000 surgeries.",
+            # Fabricated statistic 2:
+            "education": "Improves standardized test scores by 45.8% across 500 schools.",
+        }
+        self.storage.save_draft(draft)
+
+        eval_res = verify_and_evaluate_draft(
+            storage=self.storage,
+            draft_id=draft_id,
+            auto_publish=True,
+            force_deterministic_grounding=True,
+        )
+        self.assertTrue(eval_res.passed)
+        self.assertTrue(eval_res.autoPublished)
+
+        # Both were rejected
+        self.assertEqual(len(eval_res.groundingResult.verifiedProfessionalApplications), 0)
+        self.assertEqual(len(eval_res.groundingResult.rejectedProfessionalApplications), 2)
+
+        # Published concept has empty professionalApplications map
+        pub_concept = self.storage.fetch_published_concept(eval_res.publishedConceptId)
+        self.assertEqual(pub_concept.get("professionalApplications"), {})
+
+    def test_safeguard_existing_published_concept_not_rewritten_automatically(self):
+        """Safeguard: Automated publishing never rewrites existing published concepts automatically."""
+        # 1. Pre-publish concept with existing canonical content
+        concept_id = "concept_doi_10_1086_209080"
+        original_payload = {
+            "id": concept_id,
+            "title": "Original Immutable Concept Title",
+            "whatResearchFound": ["Original canonical finding."],
+            "summary": "Original summary text.",
+            "professionalApplications": {"marketing": "Original marketing translation."},
+        }
+        self.storage.save_published_concept(original_payload, allow_overwrite=True)
+
+        # 2. Run automated verification on a draft targeting the same concept ID
+        eval_res = verify_and_evaluate_draft(
+            storage=self.storage,
+            draft_id=self.draft_id,
+            auto_publish=True,
+            force_deterministic_grounding=True,
+        )
+        self.assertTrue(eval_res.passed)
+        self.assertTrue(eval_res.autoPublished)
+        self.assertEqual(eval_res.publishedConceptId, concept_id)
+
+        # 3. Verify the existing published concept was NOT overwritten
+        current_concept = self.storage.fetch_published_concept(concept_id)
+        self.assertIsNotNone(current_concept)
+        self.assertEqual(current_concept["title"], "Original Immutable Concept Title")
+        self.assertEqual(current_concept["whatResearchFound"], ["Original canonical finding."])
+        self.assertEqual(current_concept["professionalApplications"], {"marketing": "Original marketing translation."})
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
 

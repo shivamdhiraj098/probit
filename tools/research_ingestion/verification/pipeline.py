@@ -256,6 +256,10 @@ def verify_and_evaluate_draft(
     if not grounding_passed:
         failure_reasons.extend(grounding_res.unsupportedClaims or ["Grounding verification detected unsupported claims."])
 
+    # Extract verified profession applications (unsupported applications are pruned)
+    verified_prof_apps = dict(grounding_res.verifiedProfessionalApplications or {})
+    draft["professionalApplications"] = verified_prof_apps
+
     # -------------------------------------------------------------------------
     # STAGE 5: Composite Confidence Threshold Evaluation
     # -------------------------------------------------------------------------
@@ -296,8 +300,17 @@ def verify_and_evaluate_draft(
         concept_dict = published_concept.model_dump()
         published_id = published_concept.id
 
-        # Idempotently write to concepts collection (NEVER modify app_config/today)
-        storage.save_published_concept(concept_dict)
+        # Safeguard: Do NOT rewrite existing published concepts automatically
+        existing_concept = storage.fetch_published_concept(published_id)
+        if existing_concept:
+            logger.info(
+                f"Safeguard active: Concept '{published_id}' is already present in published concepts collection. "
+                "Skipping autonomous overwrite to ensure existing published concepts are not rewritten automatically."
+            )
+        else:
+            # Idempotently write to concepts collection (NEVER modify app_config/today)
+            storage.save_published_concept(concept_dict, allow_overwrite=False)
+
         auto_published = True
 
         # Update draft in concept_drafts with auto_published status and verifier metadata
@@ -311,6 +324,7 @@ def verify_and_evaluate_draft(
             "verifierModel": verifier_model_name,
             "verifierVersion": verifier_version_str,
             "verifiedAt": now_iso,
+            "professionalApplications": verified_prof_apps,
             "verificationDetails": {
                 "gates": gates,
                 "metadataScore": metadata_res.titleSimilarity,
@@ -332,6 +346,7 @@ def verify_and_evaluate_draft(
             "verifierModel": verifier_model_name,
             "verifierVersion": verifier_version_str,
             "verifiedAt": now_iso,
+            "professionalApplications": verified_prof_apps,
             "verificationDetails": {
                 "gates": gates,
                 "metadataScore": metadata_res.titleSimilarity,

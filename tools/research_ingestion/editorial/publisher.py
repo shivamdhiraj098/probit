@@ -86,8 +86,8 @@ def approve_draft(
     concept_dict = validated_concept.model_dump()
     concept_id = validated_concept.id
 
-    # 2. Idempotently write to learner-facing 'concepts' collection
-    storage.save_published_concept(concept_dict)
+    # 2. Write to learner-facing 'concepts' collection (explicit editorial approval permits overwrite)
+    storage.save_published_concept(concept_dict, allow_overwrite=True)
 
     # 3. Update original draft in 'concept_drafts'
     now_iso = datetime.now(timezone.utc).isoformat()

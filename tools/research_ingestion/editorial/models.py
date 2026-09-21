@@ -47,6 +47,10 @@ class PublishedConcept(BaseModel):
     reviewedOn: str = Field(..., description="Formatted date string e.g. 'September 11, 2026'")
     sources: List[PublishedConceptSource] = Field(..., min_length=1, description="Original source papers with links")
     introSentence: Optional[str] = Field(None, description="One short introductory hook sentence for the hero card")
+    professionalApplications: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Verified profession-specific application translations",
+    )
     refreshHistory: List[Dict[str, Any]] = Field(default_factory=list, description="Refresh and audit history")
 
     # Provenance and audit metadata
@@ -234,6 +238,7 @@ def format_concept_from_draft(
         reviewedOn=reviewed_on_str,
         sources=formatted_sources,
         introSentence=intro_sentence,
+        professionalApplications=dict(draft.get("professionalApplications") or {}),
         refreshHistory=refresh_history,
         sourceDraftId=draft_id,
         sourceRecordIds=draft.get("sourceRecordIds") or [],

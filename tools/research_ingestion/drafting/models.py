@@ -39,6 +39,10 @@ class ConceptDraft(BaseModel):
     reviewStatus: Literal["ready_for_review", "needs_review", "approved", "rejected", "auto_published"] = Field(
         ..., description="Editorial review flag or publication status"
     )
+    professionalApplications: Optional[Dict[str, str]] = Field(
+        default_factory=dict,
+        description="Optional profession-specific practical applications (e.g. marketing, psychology, medicine, education, product_design, business)",
+    )
 
     # Optional bookkeeping and versioning fields
     id: Optional[str] = None
@@ -83,4 +87,24 @@ class ConceptDraft(BaseModel):
         if (level in ["observational", "mixed"] or conf < 0.65) and v != "needs_review":
             return "needs_review"
         return v
+
+    @field_validator("professionalApplications")
+    @classmethod
+    def validate_professional_applications(
+        cls, v: Optional[Dict[str, str]]
+    ) -> Dict[str, str]:
+        if not v:
+            return {}
+        cleaned = {}
+        for key, val in v.items():
+            k = str(key).strip().lower()
+            val_str = str(val).strip()
+            if not k:
+                continue
+            if len(val_str) < 10:
+                raise ValueError(
+                    f"Professional application for '{k}' must be at least 10 characters long."
+                )
+            cleaned[k] = val_str
+        return cleaned
 

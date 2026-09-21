@@ -404,7 +404,30 @@ class TestPhase3EditorialWorkflow(unittest.TestCase):
         self.assertNotEqual(concept.introSentence, concept.summary)
         self.assertEqual(concept.introSentence, "Product experience does not automatically equal consumer expertise.")
 
+    def test_published_concept_supports_and_formats_professional_applications(self):
+        """Rule: PublishedConcept and format_concept_from_draft handle verified professionalApplications properly."""
+        # 1. Draft with verified professional applications
+        draft_with_apps = dict(self.sample_draft)
+        draft_with_apps["professionalApplications"] = {
+            "marketing": "Design segmented messaging for experienced versus expert cohorts.",
+            "product_design": "Structure settings to minimize cognitive effort for novice users.",
+        }
+        concept = format_concept_from_draft(draft_with_apps, reviewer="automated_verifier_v1")
+        self.assertEqual(len(concept.professionalApplications), 2)
+        self.assertEqual(
+            concept.professionalApplications["marketing"],
+            "Design segmented messaging for experienced versus expert cohorts.",
+        )
+        self.assertIn("product_design", concept.professionalApplications)
+
+        # 2. Draft without professional applications defaults safely to {}
+        draft_without_apps = dict(self.sample_draft)
+        draft_without_apps.pop("professionalApplications", None)
+        concept_empty = format_concept_from_draft(draft_without_apps, reviewer="automated_verifier_v1")
+        self.assertEqual(concept_empty.professionalApplications, {})
+
 
 if __name__ == "__main__":
     unittest.main()
+
 
