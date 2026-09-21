@@ -10,6 +10,11 @@ on:
         required: false
         default: '3'
         type: string
+      search_query:
+        description: 'Optional custom search query or DOI (defaults to top marketing research if empty)'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: weekly-research-pipeline
@@ -76,13 +81,22 @@ jobs:
           POLITE_EMAIL: "editor@probit.app"
         run: |
           LIMIT="${{ inputs.candidate_limit || '3' }}"
+          QUERY="${{ inputs.search_query || '' }}"
           echo "Running Probit weekly pipeline with candidate limit: $LIMIT"
           
           # Execute in live mode with machine-readable JSON output saved to ephemeral file
           SUMMARY_FILE="/tmp/probit_pipeline_summary_$GITHUB_RUN_ID.json"
-          python -m tools.research_ingestion.weekly_pipeline \
-            --limit "$LIMIT" \
-            --json > "$SUMMARY_FILE"
+          if [ -n "$QUERY" ]; then
+            echo "Using custom search query: $QUERY"
+            python -m tools.research_ingestion.weekly_pipeline \
+              --limit "$LIMIT" \
+              --query "$QUERY" \
+              --json > "$SUMMARY_FILE"
+          else
+            python -m tools.research_ingestion.weekly_pipeline \
+              --limit "$LIMIT" \
+              --json > "$SUMMARY_FILE"
+          fi
           
           echo "SUMMARY_FILE=$SUMMARY_FILE" >> "$GITHUB_ENV"
 
