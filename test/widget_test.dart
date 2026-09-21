@@ -100,8 +100,8 @@ void main() {
   });
 
   testWidgets('desktop layout: does not complete immediately; auto-completes after reading duration', (tester) async {
-    // Set a very tall widescreen desktop viewport (1920 x 2000) where content fits without scrolling
-    tester.view.physicalSize = const Size(1920, 2000);
+    // Set a very tall widescreen desktop viewport (1920 x 3000) where content fits without scrolling
+    tester.view.physicalSize = const Size(1920, 3000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() => tester.view.resetPhysicalSize());
 
@@ -212,7 +212,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Concept hero card (label, title, intro sentence only)
-    expect(find.text('Today’s concept'), findsOneWidget);
+    expect(find.text('Today’s paper summary'), findsOneWidget);
     expect(find.text('Default options shape choices'), findsOneWidget);
     expect(
       find.text('When given a default choice, most people stick with it.'),
@@ -324,7 +324,9 @@ void main() {
     // Initially collapsed
     expect(find.text('Evidence scope'), findsNothing);
 
-    // Tap expansion tile to expand
+    // Scroll expansion tile into view and tap to expand
+    await tester.ensureVisible(find.text('Sources and review details'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sources and review details'));
     await tester.pumpAndSettle();
 
@@ -354,7 +356,7 @@ void main() {
 
     // Verify hero card container
     final heroCardFinder = find.ancestor(
-      of: find.text('Today’s concept'),
+      of: find.text('Today’s paper summary'),
       matching: find.byType(Card),
     );
     expect(heroCardFinder, findsOneWidget);
@@ -490,7 +492,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final heroCardFinder = find.ancestor(
-      of: find.text('Today’s concept'),
+      of: find.text('Today’s paper summary'),
       matching: find.byType(Card),
     );
     expect(heroCardFinder, findsOneWidget);
@@ -533,5 +535,197 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('profile menu displays user name, progress, completed count, and level badge', (tester) async {
+    final concept = _createMockConcept();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap profile button in AppBar
+    await tester.tap(find.byTooltip('Profile and progress'));
+    await tester.pumpAndSettle();
+
+    // Verify profile sheet header
+    expect(find.text('Learner'), findsOneWidget);
+    expect(find.text('No email available'), findsOneWidget);
+
+    // Verify level badge
+    expect(find.textContaining('Level 1: Novice Observer'), findsOneWidget);
+    expect(find.text('Level 1'), findsOneWidget);
+    expect(find.text('0 of 1 papers to Level 2'), findsOneWidget);
+
+    // Verify progress rows
+    expect(find.text("Today's status"), findsOneWidget);
+    expect(find.text('Complete'), findsOneWidget);
+    expect(find.text('0 papers'), findsOneWidget);
+    expect(find.text('Current level'), findsOneWidget);
+    expect(find.text('Level 1 (Novice Observer)'), findsOneWidget);
+    expect(find.text('Sign out'), findsOneWidget);
+  });
+
+  testWidgets('See how this applies button opens modal with safe fallback when professionalApplications is empty', (tester) async {
+    final concept = _createMockConcept();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Verify button exists
+    final buttonFinder = find.widgetWithText(FilledButton, 'See how this applies');
+    expect(buttonFinder, findsOneWidget);
+
+    // Scroll button into view if needed and tap
+    await tester.ensureVisible(buttonFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(buttonFinder);
+    await tester.pumpAndSettle();
+
+    // Verify application modal title
+    expect(find.text('How this applies'), findsOneWidget);
+
+    // Verify epistemic disclaimer
+    expect(
+      find.textContaining('Practical translations across disciplines: These scenarios illustrate how the study’s core behavioural principles can be applied in practice.'),
+      findsOneWidget,
+    );
+
+    // Verify author recommendations from concept.application
+    expect(find.text('Author recommendations for practice'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(DraggableScrollableSheet),
+        matching: find.text('Audit default options across client touchpoints.'),
+      ),
+      findsOneWidget,
+    );
+
+    // Verify safe fallback message because professionalApplications is empty
+    expect(find.text('Profession-specific breakdown'), findsOneWidget);
+    expect(find.text('Verified guidance pending'), findsOneWidget);
+    expect(
+      find.text('Detailed profession-specific application breakdowns are not yet verified for this paper. Refer to the verified practical guidance above.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('See how this applies button displays verified profession cards when professionalApplications is present', (tester) async {
+    final concept = Concept(
+      id: 'test-with-prof-apps',
+      title: 'Default options shape choices',
+      introSentence: 'When given a default choice, most people stick with it.',
+      summary:
+          'When given a default choice, most people stick with it. Behavioral scientists study why people frequently accept preselected settings in digital environments, consumer contracts, and organizational workflows. Across dozens of empirical experiments, researchers find that default options significantly increase adoption rates because they conserve mental effort and carry an implied endorsement from the choice architect. Cognitive structure (how knowledge is organized in the mind) plays an essential role in how novices evaluate complex trade-offs when facing decision fatigue. When individuals lack domain familiarity, thinking through all available options requires substantial cognitive effort, making standard alternatives far more appealing. System designers can use this insight to set responsible standards that support long-term consumer welfare without restricting user autonomy. However, defaults must never replace informed consent or clear transparency. In critical financial and medical decisions, individuals frequently override preselected options when high personal stakes or distinct personal preferences are present. Understanding these dynamics helps professionals distinguish between simple inertia and deliberate user choice across varied operational contexts.',
+      evidenceSummary: 'Meta-analysis of 58 studies and 73,675 participants.',
+      evidenceLevel: 'Meta-analysis',
+      whatResearchFound: const ['Default options increased selection rates across 58 trials.'],
+      whyItMatters: 'Defaults conserve mental effort and serve as implied endorsements.',
+      application: 'Audit default options across client touchpoints.',
+      limitations: const ['Effects diminished when choices involved high financial stakes.'],
+      takeaway: 'Defaults are decisions made in advance for your audience.',
+      reviewedOn: '2026-09-08',
+      sources: const [
+        ConceptSource(
+          title: 'Jachimowicz et al. (2019)',
+          url: 'https://doi.org/10.1017/bpp.2018.43',
+        ),
+      ],
+      professionalApplications: const {
+        'marketing': 'Audit digital opt-in flows to ensure defaults respect user interest.',
+        'product_design': 'Structure onboarding choices so the safest setting is preselected.',
+        'medicine': 'Require active confirmation for critical organ donation preferences.',
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final buttonFinder = find.widgetWithText(FilledButton, 'See how this applies');
+    await tester.ensureVisible(buttonFinder);
+    await tester.pumpAndSettle();
+    await tester.tap(buttonFinder);
+    await tester.pumpAndSettle();
+
+    // Verify verified profession cards are displayed
+    expect(find.text('Marketing & Communications'), findsOneWidget);
+    expect(
+      find.text('Audit digital opt-in flows to ensure defaults respect user interest.'),
+      findsOneWidget,
+    );
+    expect(find.text('Product Design & UX'), findsOneWidget);
+    expect(
+      find.text('Structure onboarding choices so the safest setting is preselected.'),
+      findsOneWidget,
+    );
+    expect(find.text('Healthcare & Clinical Practice'), findsOneWidget);
+    expect(
+      find.text('Require active confirmation for critical organ donation preferences.'),
+      findsOneWidget,
+    );
+
+    // Fallback message must NOT be displayed
+    expect(find.text('Verified guidance pending'), findsNothing);
+  });
+
+  testWidgets('responsive layout: renders cleanly on both mobile and desktop viewports', (tester) async {
+    final concept = _createMockConcept();
+
+    // 1. Mobile viewport (375 x 667)
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1.0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Today’s paper summary'), findsOneWidget);
+    expect(find.text('Summary'), findsOneWidget);
+
+    // 2. Desktop viewport (1200 x 800)
+    tester.view.physicalSize = const Size(1200, 800);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: TodayPage(
+          user: null,
+          initialConcept: concept,
+          initialCompleted: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Today’s paper summary'), findsOneWidget);
+    expect(find.text('Summary'), findsOneWidget);
+
+    // Reset
+    tester.view.resetPhysicalSize();
   });
 }

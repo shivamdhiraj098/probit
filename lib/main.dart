@@ -29,7 +29,30 @@ class ProbitApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Probit',
-      theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF1E3A8A),
+          surface: Colors.white,
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: Color(0xFFE2E8F0)),
+          ),
+          margin: EdgeInsets.zero,
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.white,
+          foregroundColor: Color(0xFF0F172A),
+          elevation: 0,
+          scrolledUnderElevation: 1,
+        ),
+        dividerColor: const Color(0xFFE2E8F0),
+      ),
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
@@ -346,40 +369,170 @@ class _TodayPageState extends State<TodayPage> {
 
   void _showProfileSheet() {
     final user = widget.user;
-    if (user == null) return;
+    final level = LearnerLevel.fromCompletedCount(_completedCount);
+
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Profile & Progress',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              Text(user.displayName ?? 'Learner'),
-              const SizedBox(height: 4),
-              Text(user.email ?? 'No email available'),
-              const SizedBox(height: 16),
-              _ProgressRow(
-                label: 'Today',
-                value: _completed ? 'Complete' : 'Not yet',
-              ),
-              const SizedBox(height: 8),
-              _ProgressRow(
-                label: 'Completed',
-                value:
-                    '$_completedCount ${_completedCount == 1 ? 'concept' : 'concepts'}',
-              ),
-              const SizedBox(height: 8),
-              const _ProgressRow(label: 'Library', value: 'Growing daily'),
-            ],
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                      child: Text(
+                        _initials(user?.displayName),
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user?.displayName ?? 'Learner',
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            user?.email ?? 'No email available',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context).colorScheme.outline,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: level.badgeColor.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: level.badgeColor.withValues(alpha: 0.25)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(level.icon, color: level.badgeColor, size: 24),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Level ${level.levelNumber}: ${level.title}',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: level.badgeColor,
+                                  ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: level.badgeColor,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              'Level ${level.levelNumber}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: level.progressFraction(_completedCount),
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          valueColor: AlwaysStoppedAnimation<Color>(level.badgeColor),
+                          minHeight: 6,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        level.progressLabel(_completedCount),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: const Color(0xFF475569),
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                _ProgressRow(
+                  label: 'Today\'s status',
+                  value: _completed ? 'Complete' : 'Not yet',
+                ),
+                const SizedBox(height: 8),
+                _ProgressRow(
+                  label: 'Completed',
+                  value:
+                      '$_completedCount ${_completedCount == 1 ? 'paper' : 'papers'}',
+                ),
+                const SizedBox(height: 8),
+                _ProgressRow(
+                  label: 'Current level',
+                  value: 'Level ${level.levelNumber} (${level.title})',
+                ),
+                const SizedBox(height: 8),
+                const _ProgressRow(label: 'Library', value: 'Growing daily'),
+                const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    _signOut();
+                  },
+                  icon: const Icon(Icons.logout, size: 18),
+                  label: const Text('Sign out'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 44),
+                  ),
+                ),
+              ],
+            ),
           ),
+        );
+      },
+    );
+  }
+
+  void _showApplicationModal(BuildContext context, Concept concept) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.75,
+          minChildSize: 0.4,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (context, scrollController) {
+            return _ApplicationGuidanceView(
+              concept: concept,
+              scrollController: scrollController,
+            );
+          },
         );
       },
     );
@@ -448,65 +601,90 @@ class _TodayPageState extends State<TodayPage> {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          controller: _scrollController,
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Welcome${user?.displayName == null ? '' : ', ${user!.displayName}'}',
-                        style: Theme.of(context).textTheme.titleLarge,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Welcome${user?.displayName == null ? '' : ', ${user!.displayName}'}',
+                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Your next lesson is ready. We keep the path simple: one concept, one summary, one clear next step.',
+                            style: TextStyle(height: 1.5),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Your next lesson is ready. We keep the path simple: one concept, one summary, one clear next step.',
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Card(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Today’s concept',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                  const SizedBox(height: 16),
+                  Card(
+                    color: const Color(0xFFEEF4FF),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: Color(0xFFC7D7FE)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Today’s paper summary',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                              letterSpacing: 0.8,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            concept.title,
+                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF0F172A),
+                                ),
+                          ),
+                          Builder(
+                            builder: (context) {
+                              final heroIntro = Concept.sanitizeIntroSentence(
+                                concept.introSentence,
+                                concept.summary,
+                              );
+                              if (heroIntro.isEmpty) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 12),
+                                child: Text(
+                                  heroIntro,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                        color: const Color(0xFF334155),
+                                        height: 1.5,
+                                      ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        concept.title,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      Builder(
-                        builder: (context) {
-                          final heroIntro = Concept.sanitizeIntroSentence(
-                            concept.introSentence,
-                            concept.summary,
-                          );
-                          if (heroIntro.isEmpty) return const SizedBox.shrink();
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 12),
-                            child: Text(heroIntro),
-                          );
-                        },
-                      ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(height: 16),
+                  const SizedBox(height: 16),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -652,6 +830,18 @@ class _TodayPageState extends State<TodayPage> {
                 ),
               ],
               const SizedBox(height: 16),
+              FilledButton.tonalIcon(
+                onPressed: () => _showApplicationModal(context, concept),
+                icon: const Icon(Icons.work_outline),
+                label: const Text('See how this applies'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
               Card(
                 child: ExpansionTile(
                   title: const Text(
@@ -771,7 +961,9 @@ class _TodayPageState extends State<TodayPage> {
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 }
 
@@ -848,6 +1040,7 @@ class Concept {
     required this.takeaway,
     required this.reviewedOn,
     required this.sources,
+    this.professionalApplications = const {},
   });
 
   factory Concept.fromDocument(
@@ -883,6 +1076,18 @@ class Concept {
       summary,
     );
 
+    final rawProfApps = data['professionalApplications'];
+    final Map<String, String> profApps = {};
+    if (rawProfApps is Map) {
+      for (final entry in rawProfApps.entries) {
+        final key = entry.key.toString().trim();
+        final val = entry.value.toString().trim();
+        if (key.isNotEmpty && val.isNotEmpty) {
+          profApps[key] = val;
+        }
+      }
+    }
+
     return Concept(
       id: document.id,
       title: data['title'] as String? ?? '',
@@ -897,6 +1102,7 @@ class Concept {
       takeaway: data['takeaway'] as String? ?? '',
       reviewedOn: data['reviewedOn'] as String? ?? '',
       sources: sources,
+      professionalApplications: profApps,
     );
   }
 
@@ -945,6 +1151,7 @@ class Concept {
   final String takeaway;
   final String reviewedOn;
   final List<ConceptSource> sources;
+  final Map<String, String> professionalApplications;
 }
 
 class ConceptSource {
@@ -952,4 +1159,285 @@ class ConceptSource {
 
   final String title;
   final String url;
+}
+
+class LearnerLevel {
+  const LearnerLevel({
+    required this.levelNumber,
+    required this.title,
+    required this.icon,
+    required this.badgeColor,
+    required this.nextLevelCount,
+    required this.currentLevelMin,
+  });
+
+  final int levelNumber;
+  final String title;
+  final IconData icon;
+  final Color badgeColor;
+  final int nextLevelCount;
+  final int currentLevelMin;
+
+  static LearnerLevel fromCompletedCount(int count) {
+    if (count >= 30) {
+      return const LearnerLevel(
+        levelNumber: 5,
+        title: 'Domain Fellow',
+        icon: Icons.workspace_premium,
+        badgeColor: Color(0xFF7C3AED),
+        nextLevelCount: 30,
+        currentLevelMin: 30,
+      );
+    } else if (count >= 15) {
+      return const LearnerLevel(
+        levelNumber: 4,
+        title: 'Evidence Specialist',
+        icon: Icons.military_tech,
+        badgeColor: Color(0xFFD97706),
+        nextLevelCount: 30,
+        currentLevelMin: 15,
+      );
+    } else if (count >= 5) {
+      return const LearnerLevel(
+        levelNumber: 3,
+        title: 'Research Practitioner',
+        icon: Icons.psychology,
+        badgeColor: Color(0xFF2563EB),
+        nextLevelCount: 15,
+        currentLevelMin: 5,
+      );
+    } else if (count >= 1) {
+      return const LearnerLevel(
+        levelNumber: 2,
+        title: 'Active Reader',
+        icon: Icons.auto_stories,
+        badgeColor: Color(0xFF059669),
+        nextLevelCount: 5,
+        currentLevelMin: 1,
+      );
+    } else {
+      return const LearnerLevel(
+        levelNumber: 1,
+        title: 'Novice Observer',
+        icon: Icons.menu_book,
+        badgeColor: Color(0xFF475569),
+        nextLevelCount: 1,
+        currentLevelMin: 0,
+      );
+    }
+  }
+
+  double progressFraction(int completedCount) {
+    if (levelNumber == 5) return 1.0;
+    final needed = nextLevelCount - currentLevelMin;
+    if (needed <= 0) return 1.0;
+    final current = completedCount - currentLevelMin;
+    return (current / needed).clamp(0.0, 1.0);
+  }
+
+  String progressLabel(int completedCount) {
+    if (levelNumber == 5) {
+      return 'Maximum tier reached';
+    }
+    return '$completedCount of $nextLevelCount papers to Level ${levelNumber + 1}';
+  }
+}
+
+class _ApplicationGuidanceView extends StatelessWidget {
+  const _ApplicationGuidanceView({
+    required this.concept,
+    required this.scrollController,
+  });
+
+  final Concept concept;
+  final ScrollController scrollController;
+
+  static const Map<String, String> _professionLabels = {
+    'marketing': 'Marketing & Communications',
+    'medicine': 'Healthcare & Clinical Practice',
+    'psychology': 'Psychology & Behavioral Science',
+    'education': 'Education & Training',
+    'product_design': 'Product Design & UX',
+    'business': 'Business & Executive Strategy',
+  };
+
+  static const Map<String, IconData> _professionIcons = {
+    'marketing': Icons.campaign_outlined,
+    'medicine': Icons.medical_services_outlined,
+    'psychology': Icons.psychology_outlined,
+    'education': Icons.school_outlined,
+    'product_design': Icons.design_services_outlined,
+    'business': Icons.business_center_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final hasVerifiedProfApps = concept.professionalApplications.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+      child: ListView(
+        controller: scrollController,
+        children: [
+          Text(
+            'How this applies',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF0F172A),
+                ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.info_outline, size: 18, color: Color(0xFF64748B)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Practical translations across disciplines: These scenarios illustrate how the study’s core behavioural principles can be applied in practice. The original authors did not directly test every profession listed below.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: const Color(0xFF475569),
+                          height: 1.45,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (concept.application.trim().isNotEmpty) ...[
+            const SizedBox(height: 20),
+            Text(
+              'Author recommendations for practice',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF1E293B),
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Text(
+                concept.application,
+                style: const TextStyle(height: 1.55, fontSize: 14.5),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          Text(
+            'Profession-specific breakdown',
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF1E293B),
+                ),
+          ),
+          const SizedBox(height: 10),
+          if (hasVerifiedProfApps)
+            for (final entry in concept.professionalApplications.entries) ...[
+              _buildProfessionCard(context, entry.key, entry.value),
+              const SizedBox(height: 12),
+            ]
+          else ...[
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: const [
+                      Icon(Icons.lock_clock_outlined, size: 18, color: Color(0xFF64748B)),
+                      SizedBox(width: 8),
+                      Text(
+                        'Verified guidance pending',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                          color: Color(0xFF334155),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Detailed profession-specific application breakdowns are not yet verified for this paper. Refer to the verified practical guidance above.',
+                    style: TextStyle(
+                      fontStyle: FontStyle.italic,
+                      color: Color(0xFF64748B),
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfessionCard(BuildContext context, String key, String content) {
+    final label = _professionLabels[key] ??
+        key
+            .replaceAll('_', ' ')
+            .split(' ')
+            .map((w) => w.isNotEmpty ? '${w[0].toUpperCase()}${w.substring(1)}' : '')
+            .join(' ');
+    final icon = _professionIcons[key] ?? Icons.work_outline;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20, color: const Color(0xFF2563EB)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            content,
+            style: const TextStyle(
+              height: 1.55,
+              fontSize: 14,
+              color: Color(0xFF1E293B),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
