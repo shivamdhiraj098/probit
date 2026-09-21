@@ -16,8 +16,8 @@ class TestCorrectionPass(unittest.TestCase):
         original = "Verbal embodiment in AI interfaces leads to more favorable behavioral brand outcomes, specifically greater recommendation acceptance, higher willingness to pay a price premium, increased brand advocacy, and stronger brand loyalty."
         rewritten = rewrite_causal_statement(original)
         self.assertNotIn("leads to more favorable behavioral brand outcomes", rewritten)
-        self.assertIn("was associated with", rewritten)
-        self.assertIn("contexts requiring mutual understanding", rewritten)
+        self.assertIn("linked to", rewritten)
+        self.assertIn("less mutual understanding", rewritten)
 
     def test_correction_pass_dry_run(self):
         """Correction pass runs cleanly in dry-run mode and respects today isolation."""

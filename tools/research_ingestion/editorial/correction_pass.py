@@ -36,6 +36,7 @@ class CorrectionPassSummary(BaseModel):
     draftId: str
     paperDoi: Optional[str] = None
     originalStatus: str
+    dry_run: bool = False
     rejectionReasons: List[str] = Field(default_factory=list)
     correctionsApplied: List[str] = Field(default_factory=list)
     reVerificationPassed: bool = False
@@ -53,19 +54,20 @@ def rewrite_causal_statement(text: str) -> str:
     # Pattern 1: Categorical causal claims regarding verbal embodiment and brand outcomes
     if "verbal embodiment in ai interfaces leads to" in text.lower() or "leads to more favorable behavioral brand outcomes" in text.lower():
         return (
-            "Across four experimental studies, verbal embodiment in AI interfaces (turn-taking, turn initiation, "
-            "and conversational grounding) was associated with enhanced perceived humanness and more favorable consumer brand evaluations, "
-            "including greater recommendation acceptance, higher willingness to consider a price premium, increased brand advocacy, and stronger brand connection, "
-            "with these effects occurring primarily in contexts requiring mutual understanding."
+            "Converging evidence from four studies demonstrates that three core dialogue properties "
+            "(turn-taking, turn initiation, and conversational grounding) enhance an interface's perceived humanness, "
+            "which in turn is linked to more intimate consumer–brand relationships and more favorable brand behaviors "
+            "(including recommendation acceptance, willingness to pay a price premium, brand advocacy, and brand loyalty), "
+            "with these effects being reduced in contexts requiring less mutual understanding."
         )
 
     # General replacements for causal overstatements
     replacements = [
-        (r"\bleads to more favorable\b", "was associated with more favorable"),
+        (r"\bleads to more favorable\b", "is linked to more favorable"),
         (r"\bleads to greater\b", "was linked to higher"),
         (r"\bcauses consumers to\b", "encourages consumers to"),
         (r"\bdirectly causes\b", "is associated with"),
-        (r"\bproves that\b", "provides experimental evidence that"),
+        (r"\bproves that\b", "provides evidence that"),
         (r"\bguarantees that\b", "indicates that"),
     ]
     rewritten = text
@@ -88,6 +90,7 @@ def run_automated_correction_pass(
     summary = CorrectionPassSummary(
         draftId=draft_id,
         originalStatus="unknown",
+        dry_run=dry_run,
         todayPointerUntouched=True,
     )
 
@@ -232,7 +235,7 @@ def main():
         if summary.correctionsApplied:
             print("Corrections Applied:")
             for c in summary.correctionsApplied:
-                print(f"  ✓ {c}")
+                print(f"  [OK] {c}")
         if summary.errors:
             print("Errors:")
             for e in summary.errors:
