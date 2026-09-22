@@ -31,6 +31,34 @@
 
   <title>probit</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Force-unregister legacy service workers & clear stale caches on every fresh load -->
+  <script>
+    (function() {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          for (var i = 0; i < registrations.length; i++) {
+            registrations[i].unregister().then(function(success) {
+              if (success) {
+                console.log('Unregistered legacy service worker.');
+              }
+            });
+          }
+        }).catch(function(err) {
+          console.warn('ServiceWorker unregister warning:', err);
+        });
+      }
+      if ('caches' in window) {
+        caches.keys().then(function(cacheNames) {
+          for (var i = 0; i < cacheNames.length; i++) {
+            caches.delete(cacheNames[i]);
+          }
+        }).catch(function(err) {
+          console.warn('Cache clearing warning:', err);
+        });
+      }
+    })();
+  </script>
 </head>
 <body>
   <!--

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:probit/main.dart';
@@ -985,6 +987,65 @@ void main() {
       // Product Design & UX is recommended for Technology sector
       expect(find.text('Recommended for your sector (Technology / B2B SaaS)'), findsOneWidget);
       expect(find.text('Product Design & UX'), findsOneWidget);
+    });
+  });
+
+  group('Cache Invalidation & Onboarding Fresh Load Regression Tests', () {
+    test('web/index.html force-unregisters legacy service workers and purges stale CacheStorage', () {
+      final indexHtml = File('web/index.html').readAsStringSync();
+      expect(indexHtml, contains('navigator.serviceWorker.getRegistrations()'));
+      expect(indexHtml, contains('registrations[i].unregister()'));
+      expect(indexHtml, contains('caches.delete(cacheNames[i])'));
+    });
+
+    test('web/flutter_service_worker.js self-destructs and unregisters legacy service workers', () {
+      final swJs = File('web/flutter_service_worker.js').readAsStringSync();
+      expect(swJs, contains('self.registration.unregister()'));
+      expect(swJs, contains('self.skipWaiting()'));
+    });
+
+    test('firebase.json configures no-cache and revalidation headers for bundles and service workers', () {
+      final firebaseJson = File('firebase.json').readAsStringSync();
+      expect(firebaseJson, contains('flutter_service_worker.js'));
+      expect(firebaseJson, contains('main.dart.js'));
+      expect(firebaseJson, contains('flutter_bootstrap.js'));
+      expect(firebaseJson, contains('index.html'));
+      expect(firebaseJson, contains('version.json'));
+      expect(firebaseJson, contains('no-cache, no-store, must-revalidate'));
+    });
+
+    testWidgets('AppRootGate: fresh user with empty document data routes to mandatory OnboardingPage', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AppRootGate(
+            user: null,
+            initialUserData: <String, dynamic>{},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Probit Onboarding'), findsOneWidget);
+      expect(find.text('Personalize Your Daily Research Paper'), findsOneWidget);
+      expect(find.text('Complete Onboarding & Enter Probit'), findsOneWidget);
+    });
+
+    testWidgets('AppRootGate: user with onboardingCompleted=false routes to mandatory OnboardingPage', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: AppRootGate(
+            user: null,
+            initialUserData: <String, dynamic>{
+              'onboardingCompleted': false,
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Probit Onboarding'), findsOneWidget);
+      expect(find.text('Personalize Your Daily Research Paper'), findsOneWidget);
+      expect(find.text('Complete Onboarding & Enter Probit'), findsOneWidget);
     });
   });
 }

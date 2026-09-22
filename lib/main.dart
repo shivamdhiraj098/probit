@@ -151,16 +151,37 @@ class _SignInPageState extends State<SignInPage> {
 }
 
 class AppRootGate extends StatelessWidget {
-  const AppRootGate({super.key, required this.user});
+  const AppRootGate({
+    super.key,
+    required this.user,
+    this.initialUserData,
+  });
 
-  final User user;
+  final User? user;
+  final Map<String, dynamic>? initialUserData;
 
   @override
   Widget build(BuildContext context) {
+    if (initialUserData != null) {
+      final onboardingCompleted = initialUserData!['onboardingCompleted'] == true;
+      if (!onboardingCompleted) {
+        return OnboardingPage(user: user, isFirstTime: true);
+      }
+      final rawProfile = initialUserData!['profile'] as Map<String, dynamic>?;
+      final profile =
+          rawProfile != null ? UserProfile.fromMap(rawProfile) : null;
+      return TodayPage(user: user, initialProfile: profile);
+    }
+
+    final currentUser = user;
+    if (currentUser == null) {
+      return const OnboardingPage(user: null, isFirstTime: true);
+    }
+
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('users')
-          .doc(user.uid)
+          .doc(currentUser.uid)
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
@@ -173,14 +194,14 @@ class AppRootGate extends StatelessWidget {
         final onboardingCompleted = data?['onboardingCompleted'] == true;
 
         if (!onboardingCompleted) {
-          return OnboardingPage(user: user, isFirstTime: true);
+          return OnboardingPage(user: currentUser, isFirstTime: true);
         }
 
         final rawProfile = data?['profile'] as Map<String, dynamic>?;
         final profile =
             rawProfile != null ? UserProfile.fromMap(rawProfile) : null;
 
-        return TodayPage(user: user, initialProfile: profile);
+        return TodayPage(user: currentUser, initialProfile: profile);
       },
     );
   }
