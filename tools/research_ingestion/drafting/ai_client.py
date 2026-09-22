@@ -144,7 +144,7 @@ class GeminiDraftClient:
         prompt = PROMPT_TEMPLATE.format(records_formatted=format_records_for_prompt(records))
 
         # Modern verified Gemini models
-        models_to_try = [self.model_name, "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.8-flash"]
+        models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash", self.model_name]
         last_exception = None
 
         for attempt, model_id in enumerate(models_to_try, start=1):

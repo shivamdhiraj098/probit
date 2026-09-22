@@ -245,7 +245,7 @@ class GroundingVerifier:
     def _generate_content(self, prompt: str, system_instruction: str) -> str:
         """Call Gemini via google.genai client or REST API with resilient fallback models and backoff."""
         import time
-        models_to_try = [self.model_name, "gemini-3.5-flash-lite", "gemini-3.7-flash", "gemini-3.8-flash"]
+        models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash", self.model_name]
         last_exception = None
 
         for attempt, model_id in enumerate(models_to_try, start=1):
