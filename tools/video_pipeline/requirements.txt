@@ -1,0 +1,6 @@
+edge-tts>=6.1.12
+playwright>=1.48.0
+google-api-python-client>=2.150.0
+google-auth-oauthlib>=1.2.1
+requests>=2.32.0
+pydantic>=2.0.0

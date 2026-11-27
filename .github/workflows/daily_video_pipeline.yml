@@ -1,0 +1,90 @@
+name: Daily 60s Research Video & Social Publish
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run (generate storyboard + HTML5 preview without publishing)'
+        required: false
+        default: false
+        type: boolean
+      style_index:
+        description: 'Optional style index override (0-30, blank for automatic next style)'
+        required: false
+        default: ''
+        type: string
+
+concurrency:
+  group: daily-video-pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  generate-and-publish-video:
+    name: Generate 60s Story Video & Publish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg & Python dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install -r tools/research_ingestion/requirements.txt
+          pip install -r tools/video_pipeline/requirements.txt
+          playwright install chromium
+
+      - name: Materialize ephemeral Firebase credential
+        if: ${{ inputs.dry_run != true }}
+        env:
+          FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          KEY_FILE="/tmp/probit_video_key_$GITHUB_RUN_ID.json"
+          echo "$FIREBASE_KEY_JSON" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          echo "SERVICE_ACCOUNT_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Run Daily 60s Story Video Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ env.SERVICE_ACCOUNT_FILE }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          INSTAGRAM_ACCOUNT_ID: ${{ secrets.INSTAGRAM_ACCOUNT_ID }}
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+        run: |
+          CMD_ARGS="--json"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            CMD_ARGS="$CMD_ARGS --dry-run"
+          fi
+          if [ -n "${{ inputs.style_index }}" ]; then
+            CMD_ARGS="$CMD_ARGS --style-index ${{ inputs.style_index }}"
+          fi
+          python -m tools.video_pipeline.daily_video_pipeline $CMD_ARGS
+
+      - name: Upload generated video artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probit-daily-video-${{ github.run_id }}
+          path: output/videos/
+          retention-days: 7
+
+      - name: Cleanup ephemeral credentials
+        if: always()
+        run: |
+          if [ -n "${{ env.SERVICE_ACCOUNT_FILE }}" ] && [ -f "${{ env.SERVICE_ACCOUNT_FILE }}" ]; then
+            rm -f "${{ env.SERVICE_ACCOUNT_FILE }}"
+          fi
