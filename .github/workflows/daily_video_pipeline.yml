@@ -2,7 +2,7 @@ name: Daily 60s Research Video & Social Publish
 
 on:
   schedule:
-    - cron: '0 1 * * *'
+    - cron: '0 5 * * *' # 10:30 AM IST daily
   workflow_dispatch:
     inputs:
       dry_run:
