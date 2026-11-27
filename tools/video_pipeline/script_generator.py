@@ -25,9 +25,13 @@ STANDARD_OUTRO = "Follow for more videos like this."
 class StoryScene(BaseModel):
     sceneNumber: int
     role: str = Field(..., description="hook | pop_culture | research | takeaway | outro")
-    headline: str = Field(..., description="Short 3-6 word on-screen visual headline")
-    visualCue: str = Field(..., description="Icon/diagram hint: question | brand | chart | lightbulb | follow")
-    statCallout: str = Field(default="", description="Optional short stat or badge text")
+    headline: str = Field(..., description="Short 3-5 word visual cue/chapter title")
+    visualCue: str = Field(..., description="human_chat | brand_scene | experiment_lab | lightbulb_action | outro_wave")
+    visualAction: str = Field(
+        default="",
+        description="Detailed visual direction describing the animated human figures, poses, expressions, props, and environment for this scene",
+    )
+    statCallout: str = Field(default="", description="Optional short 2-3 word visual stamp")
     narration: str = Field(..., description="Spoken voiceover line for this scene")
 
 
@@ -78,24 +82,27 @@ def _build_fallback_storyboard(
         StoryScene(
             sceneNumber=1,
             role="hook",
-            headline=title[:48],
-            visualCue="question",
+            headline=title[:44],
+            visualCue="human_chat",
+            visualAction="A curious person stands in a warm glowing environment holding a smartphone; animated question sparks and friendly glowing chat bubbles rise upward from the phone toward their face as they tilt their head and smile.",
             statCallout=f"Day {day_number}/31",
             narration=f"{hook_q} {PUNCHY_INTRO}",
         ),
         StoryScene(
             sceneNumber=2,
             role="pop_culture",
-            headline="Look at Today's Biggest Brands",
-            visualCue="brand",
-            statCallout="Real-World Execution",
+            headline="Today's Biggest Brands",
+            visualCue="brand_scene",
+            visualAction="Two expressive shoppers walk past a vibrant modern storefront and coffee shop; one looks excitedly at their phone showing a playful brand mascot waving, while glowing hearts and stars drift overhead.",
+            statCallout="Pop Culture",
             narration="Think about how brands like Duolingo, Nike, and Apple hook millions every day—it isn't luck, it's behavioral science.",
         ),
         StoryScene(
             sceneNumber=3,
             role="research",
             headline="What the Study Proved",
-            visualCue="chart",
+            visualCue="experiment_lab",
+            visualAction="Split-screen animated comparison of two human figures: on the left, a bored person looks away from a cold robotic screen; on the right, an engaged person leans forward smiling at a warm, human-like glowing interaction while an upward trust meter rises.",
             statCallout=str(concept.get("evidenceLevel") or "Peer-Reviewed").replace("_", " ").title(),
             narration=research_line[:260],
         ),
@@ -103,7 +110,8 @@ def _build_fallback_storyboard(
             sceneNumber=4,
             role="takeaway",
             headline="Your Marketing Edge",
-            visualCue="lightbulb",
+            visualCue="lightbulb_action",
+            visualAction="A confident marketer/creator stands at a creative desk pointing upward as a glowing golden lightbulb illuminates above them, radiating warm beams toward happy customers nodding in agreement.",
             statCallout="Apply Today",
             narration=f"Here is the takeaway: {takeaway[:200]}",
         ),
@@ -111,7 +119,8 @@ def _build_fallback_storyboard(
             sceneNumber=5,
             role="outro",
             headline="More Research Tomorrow",
-            visualCue="follow",
+            visualCue="outro_wave",
+            visualAction="A friendly animated storyteller figure waves cheerfully to the viewer amidst swirling decorative motifs and rising glowing stars in the signature art style.",
             statCallout=style["name"],
             narration=STANDARD_OUTRO,
         ),
@@ -171,7 +180,7 @@ MANDATORY RULES:
 3. Scene 3 (role="research"): Explain what the research actually found in crystal-clear, simple English. Do NOT invent fake statistics not in the paper.
 4. Scene 4 (role="takeaway"): Give 1 concrete, actionable takeaway marketers or creators can use today.
 5. Scene 5 (role="outro"): Narration MUST be exactly: "{STANDARD_OUTRO}"
-6. Keep each scene's `headline` to 3-6 punchy words.
+6. For EVERY scene, write a vivid `visualAction` (1-2 sentences) directing an animator on what **animated human figures** (poses, facial expressions, gestures, interactions, props, setting, motion) should act out on screen while the voiceover plays. Never describe text cards!
 
 Return ONLY valid JSON matching this schema:
 {{
@@ -179,11 +188,11 @@ Return ONLY valid JSON matching this schema:
   "captionDescription": "2-3 sentence social caption with source citation",
   "hashtags": ["#MarketingScience", "#ConsumerPsychology", "#Shorts", "#Reels", "#Probit"],
   "scenes": [
-    {{"sceneNumber": 1, "role": "hook", "headline": "...", "visualCue": "question", "statCallout": "Day {day_number}/31", "narration": "..."}},
-    {{"sceneNumber": 2, "role": "pop_culture", "headline": "...", "visualCue": "brand", "statCallout": "Pop Culture", "narration": "..."}},
-    {{"sceneNumber": 3, "role": "research", "headline": "...", "visualCue": "chart", "statCallout": "...", "narration": "..."}},
-    {{"sceneNumber": 4, "role": "takeaway", "headline": "...", "visualCue": "lightbulb", "statCallout": "Apply Today", "narration": "..."}},
-    {{"sceneNumber": 5, "role": "outro", "headline": "Follow for Day {day_number + 1 if day_number < 31 else 1}", "visualCue": "follow", "statCallout": "{style['name']}", "narration": "{STANDARD_OUTRO}"}}
+    {{"sceneNumber": 1, "role": "hook", "headline": "...", "visualCue": "human_chat", "visualAction": "...", "statCallout": "Day {day_number}/31", "narration": "..."}},
+    {{"sceneNumber": 2, "role": "pop_culture", "headline": "...", "visualCue": "brand_scene", "visualAction": "...", "statCallout": "Pop Culture", "narration": "..."}},
+    {{"sceneNumber": 3, "role": "research", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "...", "narration": "..."}},
+    {{"sceneNumber": 4, "role": "takeaway", "headline": "...", "visualCue": "lightbulb_action", "visualAction": "...", "statCallout": "Apply Today", "narration": "..."}},
+    {{"sceneNumber": 5, "role": "outro", "headline": "Follow for Day {day_number + 1 if day_number < 31 else 1}", "visualCue": "outro_wave", "visualAction": "...", "statCallout": "{style['name']}", "narration": "{STANDARD_OUTRO}"}}
   ]
 }}"""
 
