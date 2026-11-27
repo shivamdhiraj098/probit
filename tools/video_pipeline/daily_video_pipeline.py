@@ -67,6 +67,7 @@ def run_daily_video_pipeline(
     style_index_override: Optional[int] = None,
     output_dir: str = "output/videos",
     skip_publish: bool = False,
+    episode_slug: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Execute the daily 60-second video generation and publishing pipeline."""
     now = datetime.now(timezone.utc)
@@ -105,14 +106,23 @@ def run_daily_video_pipeline(
     day_number = style_idx + 1
     logger.info(f"Today's video: concept='{concept['id']}', Day {day_number}/31, Style='{style['name']}'")
 
-    # 3. Generate 60-second storyboard
-    storyboard = generate_storyboard(concept, style, day_number=day_number, dry_run=dry_run)
+    # 3. Load hand-crafted approved storyboard (or deterministic fallback)
+    storyboard = generate_storyboard(
+        concept, style, day_number=day_number, dry_run=dry_run, episode_slug=episode_slug
+    )
 
-    # 4. Render 1080x1920 video
+    # 4. Render 1080x1920 video with voiceover + sound design
     out_root = Path(output_dir)
-    work_dir = out_root / f"{date_slug}_{style['slug']}"
-    mp4_path = out_root / f"probit_{date_slug}_day{day_number:02d}_{style['slug']}.mp4"
-    artifact_path = render_video(storyboard, style, output_mp4=mp4_path, work_dir=work_dir, dry_run=dry_run)
+    work_dir = out_root / f"{date_slug}_{episode_slug or style['slug']}"
+    mp4_path = out_root / f"probit_{date_slug}_day{storyboard.dayNumber:02d}_{style['slug']}.mp4"
+    artifact_path = render_video(
+        storyboard,
+        style,
+        output_mp4=mp4_path,
+        work_dir=work_dir,
+        dry_run=dry_run,
+        episode_slug=episode_slug,
+    )
 
     # Save storyboard metadata JSON alongside output
     meta_path = work_dir / "storyboard.json"
@@ -164,6 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description="Probit Daily 60-Second Story Video Pipeline")
     parser.add_argument("--dry-run", action="store_true", help="Generate storyboard + HTML5 preview without publishing")
     parser.add_argument("--style-index", type=int, default=None, help="Override style index (0..30)")
+    parser.add_argument("--episode", type=str, default=None, help="Hand-crafted episode folder slug under episodes/")
     parser.add_argument("--output-dir", type=str, default="output/videos", help="Output directory for videos")
     parser.add_argument("--skip-publish", action="store_true", help="Render video without uploading to social platforms")
     parser.add_argument("--json", action="store_true", help="Print JSON result")
@@ -174,6 +185,7 @@ def main():
         style_index_override=args.style_index,
         output_dir=args.output_dir,
         skip_publish=args.skip_publish,
+        episode_slug=args.episode,
     )
 
     if args.json:
