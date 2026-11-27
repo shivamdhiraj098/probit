@@ -72,6 +72,8 @@ class WeeklyPipelineSummary(BaseModel):
     skippedFinalizedCount: int = Field(default=0)
     publishedConceptIds: List[str] = Field(default_factory=list)
     quarantinedDraftIds: List[str] = Field(default_factory=list)
+    clearedConceptIds: List[str] = Field(default_factory=list)
+    targetPoolSize: int = Field(default=6)
     
     # Safety guarantees
     todayConfigUntouched: bool = Field(default=True, description="Strictly True: today pointer is isolated")
@@ -81,18 +83,22 @@ class WeeklyPipelineSummary(BaseModel):
 
 
 def run_weekly_pipeline(
-    limit: int = 3,
+    limit: int = 12,
     query: Optional[str] = None,
     dry_run: bool = False,
     auto_publish: bool = True,
     storage_instance: Optional[IngestionStorage] = None,
+    pool_size: int = 6,
+    refresh_pool: bool = True,
 ) -> WeeklyPipelineSummary:
     """Execute the complete weekly automated ingestion, drafting, and verification workflow.
     
     Safeguards:
+    - Maintains a rolling pool of at most `pool_size` (default 6) verified concepts in Firestore.
+    - Clears stale/leftover concepts on weekly refresh (preserving today's active concept if set).
+    - Never re-ingests previously used/discarded DOIs.
     - Never uses mock AI in live mode (fail-closed if credentials missing).
     - Never modifies 'app_config/today'.
-    - Never reprocesses finalized drafts ('auto_published', 'approved', 'rejected').
     - Returns structured WeeklyPipelineSummary.
     """
     run_id = f"weekly_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
@@ -101,11 +107,12 @@ def run_weekly_pipeline(
     summary = WeeklyPipelineSummary(
         runId=run_id,
         mode=mode_label,
+        targetPoolSize=pool_size,
         todayConfigUntouched=True,
         mockAiUsedInLiveMode=False,
     )
 
-    logger.info(f"=== Starting Weekly Pipeline [{run_id}] - Mode: {mode_label.upper()} ===")
+    logger.info(f"=== Starting Weekly Pipeline [{run_id}] - Mode: {mode_label.upper()} (pool_size={pool_size}, refresh={refresh_pool}) ===")
 
     # Safeguard: Live mode requires Gemini API key and Firestore credentials
     if not dry_run:
@@ -126,6 +133,25 @@ def run_weekly_pipeline(
 
     storage = storage_instance or IngestionStorage(dry_run=dry_run)
     baseline_today_id = storage.get_today_concept_id()
+
+    # ---------------------------------------------------------
+    # Step 0: Weekly Rolling Pool Refresh (Max 6 papers in DB)
+    # ---------------------------------------------------------
+    if refresh_pool:
+        keep_ids = [baseline_today_id] if baseline_today_id else []
+        cleared = storage.clear_concepts_pool(keep_ids=keep_ids)
+        summary.clearedConceptIds = cleared
+        logger.info(f"[0/5 Pool Refresh] Cleared {len(cleared)} stale concept(s) from active pool (kept={len(keep_ids)}).")
+
+    current_pool_count = len(storage.fetch_all_published_concepts())
+    slots_needed = max(0, pool_size - current_pool_count)
+    logger.info(f"[0/5 Pool Status] Current concepts in DB: {current_pool_count}/{pool_size}. Slots to fill: {slots_needed}.")
+
+    if slots_needed == 0:
+        logger.info("Active concept pool is already at capacity. Skipping discovery.")
+        return summary
+
+    used_dois = storage.fetch_used_dois()
 
     # ---------------------------------------------------------
     # Step 1 & 2: Discover & Enrich Candidates
@@ -154,8 +180,15 @@ def run_weekly_pipeline(
 
     for idx, candidate in enumerate(candidates, start=1):
         doi = candidate.get("doi") or "NO_DOI"
+        norm_doi = doi.strip().lower() if isinstance(doi, str) else ""
         title = candidate.get("title", "Untitled")
         logger.info(f"[{idx}/{len(candidates)}] Processing candidate: {title[:60]}... (DOI: {doi})")
+
+        # Skip previously used/discarded DOIs
+        if norm_doi and norm_doi in used_dois:
+            logger.info(f"    -> Previously used/discarded DOI detected ({doi}). Skipping.")
+            summary.duplicatesDetected += 1
+            continue
 
         # Deduplication check
         dup_match = check_duplicate(candidate, existing_records)
@@ -227,6 +260,9 @@ def run_weekly_pipeline(
     logger.info(f"[3/5 Verification] Running dual-pass verification on {len(new_draft_ids)} draft(s)...")
 
     for draft_id in new_draft_ids:
+        if summary.autoPublishedCount >= slots_needed:
+            logger.info(f"    Pool capacity ({pool_size}) reached. Stopping further publications.")
+            break
         try:
             eval_result = verify_and_evaluate_draft(
                 storage=storage,
@@ -279,8 +315,27 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument(
         "--limit",
         type=int,
-        default=3,
-        help="Maximum candidates to ingest in this weekly pass (default: 3)",
+        default=12,
+        help="Maximum candidates to inspect from OpenAlex in this weekly pass (default: 12)",
+    )
+    parser.add_argument(
+        "--pool-size",
+        type=int,
+        default=6,
+        help="Maximum verified concepts stored in Firestore at once (default: 6)",
+    )
+    parser.add_argument(
+        "--refresh-pool",
+        dest="refresh_pool",
+        action="store_true",
+        default=True,
+        help="Clear stale/unused concepts before filling the weekly pool (default: True)",
+    )
+    parser.add_argument(
+        "--no-refresh-pool",
+        dest="refresh_pool",
+        action="store_false",
+        help="Keep existing concepts and only top up remaining pool slots",
     )
     parser.add_argument(
         "--query",
@@ -323,6 +378,8 @@ def main():
         query=args.query,
         dry_run=args.dry_run,
         auto_publish=args.auto_publish,
+        pool_size=args.pool_size,
+        refresh_pool=args.refresh_pool,
     )
 
     if args.json:

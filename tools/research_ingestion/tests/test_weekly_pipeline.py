@@ -191,7 +191,9 @@ class TestWeeklyPipeline(unittest.TestCase):
         # 1. Default invocation (no flags) -> auto_publish is True
         args_default = parse_args([])
         self.assertTrue(args_default.auto_publish)
-        self.assertEqual(args_default.limit, 3)
+        self.assertEqual(args_default.limit, 12)
+        self.assertEqual(args_default.pool_size, 6)
+        self.assertTrue(args_default.refresh_pool)
         self.assertFalse(args_default.dry_run)
         self.assertFalse(args_default.json)
 

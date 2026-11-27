@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       candidate_limit:
-        description: 'Maximum candidate research papers to ingest'
+        description: 'Maximum candidate research papers to inspect (pool capped at 6)'
         required: false
-        default: '3'
+        default: '12'
         type: string
       search_query:
         description: 'Optional custom search query or DOI (defaults to top marketing research if empty)'
@@ -80,9 +80,9 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT_KEY: ${{ env.SERVICE_ACCOUNT_FILE }}
           POLITE_EMAIL: "editor@probit.app"
         run: |
-          LIMIT="${{ inputs.candidate_limit || '3' }}"
+          LIMIT="${{ inputs.candidate_limit || '12' }}"
           QUERY="${{ inputs.search_query || '' }}"
-          echo "Running Probit weekly pipeline with candidate limit: $LIMIT"
+          echo "Running Probit weekly pipeline with candidate limit: $LIMIT (pool size: 6, refresh: true)"
           
           # Execute in live mode with machine-readable JSON output saved to ephemeral file
           SUMMARY_FILE="/tmp/probit_pipeline_summary_$GITHUB_RUN_ID.json"
@@ -90,11 +90,15 @@ jobs:
             echo "Using custom search query: $QUERY"
             python -m tools.research_ingestion.weekly_pipeline \
               --limit "$LIMIT" \
+              --pool-size 6 \
+              --refresh-pool \
               --query "$QUERY" \
               --json > "$SUMMARY_FILE"
           else
             python -m tools.research_ingestion.weekly_pipeline \
               --limit "$LIMIT" \
+              --pool-size 6 \
+              --refresh-pool \
               --json > "$SUMMARY_FILE"
           fi
           

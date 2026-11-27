@@ -353,4 +353,99 @@ class IngestionStorage:
             logger.error(f"Failed to read app_config/today: {exc}")
             return None
 
+    def delete_concept(self, concept_id: str) -> bool:
+        """Discard a used concept from the active 'concepts' collection."""
+        if not concept_id:
+            return False
+
+        if self.dry_run:
+            removed = self.published_concepts_cache.pop(concept_id, None) is not None
+            logger.info(f"[Dry-Run Cache] Discarded concept '{concept_id}' (existed={removed})")
+            return removed
+
+        try:
+            doc_ref = self.db.collection("concepts").document(concept_id)
+            if doc_ref.get().exists:
+                doc_ref.delete()
+                logger.info(f"Discarded used concept '{concept_id}' from 'concepts' collection.")
+                return True
+            return False
+        except Exception as exc:
+            logger.error(f"Failed to discard concept '{concept_id}': {exc}")
+            raise RuntimeError(f"Failed to discard concept '{concept_id}': {exc}") from exc
+
+    def clear_concepts_pool(self, keep_ids: Optional[List[str]] = None) -> List[str]:
+        """Clear stale/unused concepts from the active 'concepts' pool during weekly refresh."""
+        keep_set = set(keep_ids or [])
+        deleted_ids: List[str] = []
+
+        if self.dry_run:
+            for cid in list(self.published_concepts_cache.keys()):
+                if cid not in keep_set:
+                    del self.published_concepts_cache[cid]
+                    deleted_ids.append(cid)
+            logger.info(f"[Dry-Run Cache] Cleared {len(deleted_ids)} concept(s) from pool.")
+            return deleted_ids
+
+        try:
+            docs = list(self.db.collection("concepts").stream())
+            for doc in docs:
+                if doc.id not in keep_set:
+                    doc.reference.delete()
+                    deleted_ids.append(doc.id)
+            logger.info(f"Cleared {len(deleted_ids)} concept(s) from 'concepts' pool (kept={len(keep_set)}).")
+            return deleted_ids
+        except Exception as exc:
+            logger.error(f"Failed to clear concepts pool: {exc}")
+            raise RuntimeError(f"Failed to clear concepts pool: {exc}") from exc
+
+    def record_used_paper(
+        self,
+        concept_id: str,
+        doi: Optional[str] = None,
+        title: Optional[str] = None,
+    ) -> None:
+        """Record a discarded paper's DOI/ID in app_config/used_papers to prevent re-ingestion."""
+        now = datetime.now(timezone.utc).isoformat()
+        norm_doi = doi.strip().lower() if doi and isinstance(doi, str) else ""
+
+        if self.dry_run:
+            used = self.app_config_cache.setdefault("used_papers", {"dois": [], "conceptIds": []})
+            if norm_doi and norm_doi not in used["dois"]:
+                used["dois"].append(norm_doi)
+            if concept_id and concept_id not in used["conceptIds"]:
+                used["conceptIds"].append(concept_id)
+            return
+
+        try:
+            from google.cloud import firestore as gcloud_firestore
+
+            doc_ref = self.db.collection("app_config").document("used_papers")
+            updates: Dict[str, Any] = {"updatedAt": now}
+            if norm_doi:
+                updates["dois"] = gcloud_firestore.ArrayUnion([norm_doi])
+            if concept_id:
+                updates["conceptIds"] = gcloud_firestore.ArrayUnion([concept_id])
+            doc_ref.set(updates, merge=True)
+            logger.info(f"Recorded used paper '{concept_id}' (DOI: {norm_doi or 'N/A'}) in app_config/used_papers.")
+        except Exception as exc:
+            logger.warning(f"Could not record used paper '{concept_id}': {exc}")
+
+    def fetch_used_dois(self) -> set:
+        """Fetch normalized DOIs of all previously used/discarded papers."""
+        if self.dry_run:
+            used = self.app_config_cache.get("used_papers", {})
+            return {d.strip().lower() for d in used.get("dois", []) if isinstance(d, str) and d.strip()}
+
+        try:
+            doc = self.db.collection("app_config").document("used_papers").get()
+            if doc.exists:
+                data = doc.to_dict() or {}
+                return {d.strip().lower() for d in data.get("dois", []) if isinstance(d, str) and d.strip()}
+            return set()
+        except Exception as exc:
+            logger.warning(f"Failed to read app_config/used_papers: {exc}")
+            return set()
+
+
 

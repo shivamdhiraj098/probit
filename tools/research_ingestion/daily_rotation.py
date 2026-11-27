@@ -48,6 +48,7 @@ class DailyRotationResult(BaseModel):
     rotationDate: str = Field(..., description="Target calendar date YYYY-MM-DD (UTC)")
     previousConceptId: Optional[str] = Field(default=None)
     selectedConceptId: Optional[str] = Field(default=None)
+    discardedConceptId: Optional[str] = Field(default=None)
     selectedTitle: Optional[str] = Field(default=None)
     selectionReason: str = Field(default="")
     eligibleCount: int = Field(default=0)
@@ -218,6 +219,7 @@ def rotate_daily_concept(
     target_date: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
+    discard_previous: bool = True,
 ) -> DailyRotationResult:
     """Execute daily concept rotation with strict idempotency and audit provenance."""
     now = datetime.now(timezone.utc)
@@ -271,14 +273,20 @@ def rotate_daily_concept(
     raw_concepts = store.fetch_all_published_concepts()
     logger.info(f"    Fetched {len(raw_concepts)} published concept(s) from 'concepts' collection.")
 
-    # 3. Filter for strict eligibility
+    # 3. Filter for strict eligibility (and exclude previous concept so we always move on to the next paper)
     eligible_concepts = []
+    previous_concept_doc = None
     for c in raw_concepts:
+        if c.get("id") == current_concept_id:
+            previous_concept_doc = c
         eligible, rejection_reason = is_concept_eligible(c)
         if eligible:
             eligible_concepts.append(c)
         else:
             logger.debug(f"    Excluding concept '{c.get('id')}': {rejection_reason}")
+
+    if current_concept_id and len(eligible_concepts) > 1:
+        eligible_concepts = [c for c in eligible_concepts if c.get("id") != current_concept_id]
 
     logger.info(f"    {len(eligible_concepts)} of {len(raw_concepts)} concept(s) meet strict eligibility criteria.")
 
@@ -343,9 +351,19 @@ def rotate_daily_concept(
     }
     updated_history = (recent_history + [new_history_entry])[-MAX_HISTORY_ENTRIES:]
 
-    # 8. Write to app_config/today (or skip in dry-run)
+    # 8. Write to app_config/today & discard previous used concept (or skip in dry-run)
+    discarded_id: Optional[str] = None
+    should_discard = (
+        discard_previous
+        and bool(current_concept_id)
+        and current_concept_id != selected_id
+    )
+
     if dry_run:
         logger.info(f"    [DRY-RUN] Would update app_config/today to '{selected_id}' on {rotation_date}.")
+        if should_discard:
+            logger.info(f"    [DRY-RUN] Would discard used concept '{current_concept_id}' from 'concepts' collection.")
+            discarded_id = current_concept_id
         today_updated = False
     else:
         store.update_today_rotation(
@@ -357,6 +375,23 @@ def rotate_daily_concept(
         today_updated = True
         logger.info(f"    Successfully updated app_config/today to '{selected_id}'.")
 
+        if should_discard:
+            prev_doi = None
+            prev_title = None
+            if previous_concept_doc:
+                prev_title = previous_concept_doc.get("title")
+                prev_doi = previous_concept_doc.get("doi")
+                if not prev_doi:
+                    sources = previous_concept_doc.get("sources") or []
+                    if sources and isinstance(sources[0], dict):
+                        url = sources[0].get("url", "")
+                        if "doi.org/" in url:
+                            prev_doi = url.split("doi.org/", 1)[1]
+            store.record_used_paper(concept_id=current_concept_id, doi=prev_doi, title=prev_title)
+            store.delete_concept(current_concept_id)
+            discarded_id = current_concept_id
+            logger.info(f"    Discarded used concept '{current_concept_id}' from active pool.")
+
     return DailyRotationResult(
         runId=run_id,
         mode=mode_label,
@@ -364,6 +399,7 @@ def rotate_daily_concept(
         rotationDate=rotation_date,
         previousConceptId=current_concept_id,
         selectedConceptId=selected_id,
+        discardedConceptId=discarded_id,
         selectedTitle=selected_title,
         selectionReason=selection_reason,
         eligibleCount=len(eligible_concepts),
