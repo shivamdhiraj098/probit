@@ -59,3 +59,7 @@ ENV/
 pipeline/.env
 *.env
 *serviceAccountKey*.json
+
+# Local Agent Skills & Generated Video Outputs
+/skills/
+/output/

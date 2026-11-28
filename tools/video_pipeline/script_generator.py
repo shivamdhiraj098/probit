@@ -16,6 +16,8 @@ from typing import Any, Dict, List
 
 from pydantic import BaseModel, Field
 
+from tools.video_pipeline.skill_loader import get_script_skill_context
+
 logger = logging.getLogger("probit.video.script")
 
 STANDARD_OUTRO = "Follow for more videos like this."
@@ -222,9 +224,12 @@ def generate_storyboard(
         if concept.get(k)
     }
 
+    skill_context = get_script_skill_context(style)
+    skill_block = f"\n{skill_context}\n" if skill_context else ""
+
     prompt = f"""You are a short-form video scriptwriter for Probit.
 Write a crystal-clear, SIMPLE ENGLISH 5-scene vertical video script (110-140 words total, ~45-55 seconds) explaining this research paper so anyone can understand it effortlessly.
-
+{skill_block}
 PAPER DATA (the ONLY facts you may use):
 - Title: {concept.get('title')}
 - Researchers / authors: {facts['authors']}

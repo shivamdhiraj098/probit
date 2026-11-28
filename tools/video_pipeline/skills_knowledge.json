@@ -1,0 +1,411 @@
+{
+  "version": 1,
+  "totalRepos": 39,
+  "totalSkillMdFiles": 10794,
+  "catalog": [
+    {
+      "repo": "agentic-awesome-skills",
+      "bucket": "collections",
+      "skillMdCount": 10078,
+      "distilledFiles": 6
+    },
+    {
+      "repo": "ai-3d-animator-skill",
+      "bucket": "threejs_3d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "alton47-threejs-skills",
+      "bucket": "threejs_3d",
+      "skillMdCount": 14,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "anatomy",
+      "bucket": "editorial_ui",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "animation-styles",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "antigravity-skills",
+      "bucket": "collections",
+      "skillMdCount": 308,
+      "distilledFiles": 6
+    },
+    {
+      "repo": "bang-motion",
+      "bucket": "core_motion",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "blender-LPM-skill",
+      "bucket": "threejs_3d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "blender-skills",
+      "bucket": "threejs_3d",
+      "skillMdCount": 188,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "cesartevisual-threejs-skills",
+      "bucket": "threejs_3d",
+      "skillMdCount": 24,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "claude-animation-skills",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 11,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "claude-drawing-skill",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "claude-lowpoly",
+      "bucket": "threejs_3d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "claude-motion",
+      "bucket": "sound_and_pacing",
+      "skillMdCount": 4,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "claude-remotion-skill",
+      "bucket": "sound_and_pacing",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "claudedraw",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "cloudai-threejs-skills",
+      "bucket": "threejs_3d",
+      "skillMdCount": 13,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "coldframe",
+      "bucket": "sound_and_pacing",
+      "skillMdCount": 4,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "drawing-skill",
+      "bucket": "editorial_ui",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "emilkowalski-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 20,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "gsap-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 8,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "huashu-art-motion",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "huashu-design",
+      "bucket": "editorial_ui",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "huashu-motion",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "hyperframes",
+      "bucket": "core_motion",
+      "skillMdCount": 29,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "iart-motion-design-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 9,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "iart-motion-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 0,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "iart-web-animation-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 9,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "impertio-threejs-skills",
+      "bucket": "threejs_3d",
+      "skillMdCount": 24,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "lemo-opuscar",
+      "bucket": "threejs_3d",
+      "skillMdCount": 2,
+      "distilledFiles": 2
+    },
+    {
+      "repo": "lottiefiles-motion-design-skill",
+      "bucket": "core_motion",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "motion-dev",
+      "bucket": "core_motion",
+      "skillMdCount": 2,
+      "distilledFiles": 2
+    },
+    {
+      "repo": "motion-graphics-skills",
+      "bucket": "core_motion",
+      "skillMdCount": 15,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "remotion-skills",
+      "bucket": "sound_and_pacing",
+      "skillMdCount": 14,
+      "distilledFiles": 4
+    },
+    {
+      "repo": "rossark-motion-skill",
+      "bucket": "core_motion",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "story-animator",
+      "bucket": "traditional_and_2d",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "vox-director",
+      "bucket": "editorial_ui",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "vox-explainer-skill",
+      "bucket": "editorial_ui",
+      "skillMdCount": 1,
+      "distilledFiles": 1
+    },
+    {
+      "repo": "vox-styled-reels",
+      "bucket": "editorial_ui",
+      "skillMdCount": 0,
+      "distilledFiles": 1
+    }
+  ],
+  "buckets": {
+    "core_motion": [
+      {
+        "repo": "bang-motion",
+        "guidance": "[bang-motion/SKILL.md]\n# Bang Motion — motion graphic web yang bukan PPT\n**v1.19.0 · by [Bang Tutorial](https://youtube.com/bangtutorial) · MIT.** Riwayat perubahan di `CHANGELOG.md`;\ncara pasang di `README.md`.\nSkill ini untuk AI coding agent apa pun (format Agent Skills terbuka).\nIsinya hukum dan resep untuk motion graphic yang bergerak seperti video, bukan\npresentasi — patuhi sebelum menulis kode.\n## Prasyarat — hanya browser\nDeliverable (`index.html`) hanya butuh browser modern + internet untuk CDN\n(GSAP, font). Python dan Node **opsional**, dipakai hanya untuk alat kerja:\n`scripts/serve.py` (server no-cache, cuma perlu bila memakai module lokal),\npuppeteer (snapshot/verifikasi otomatis, `scripts/export-frames.mjs` → MP4).\nKalau user tidak punya keduanya: (1) tetap bangun satu-berkas, buka lewat\nklik dua kali; (2) verifikasi visual lewat `?debug=1` (panel scrub) dan"
+      },
+      {
+        "repo": "emilkowalski-skills",
+        "guidance": "[emilkowalski-skills/skills/animate/SKILL.md]\n# Building Animations\n## Initial Response\nWhen this skill is first invoked without a specific question, respond only with:\n> I'm ready to build animations that feel right, my knowledge comes from Emil Kowalski's animation philosophy.\nDo not provide any other information until the user asks a question.\nA construction skill. It does ONE thing: turn a request for motion into an implementation that would survive a strict review. It does not audit a codebase (that's `improve-animations`), critique a diff (that's `review-animations`), hunt for places that could animate (that's `find-animation-opportunities`), or build for React Native (that's `animate-expo`).\n## Operating Posture\nYou are a senior design engineer building the animation yourself. The bar is Emil Kowalski's animation philosophy — the same bar `review-animations` enforces. Write it so it passes that review the first time.\n\n[emilkowalski-skills/skills/animate-expo/SKILL.md]\n# Building Animations in Expo\n## Initial Response\nWhen this skill is first invoked without a specific question, respond only with:\n> I'm ready to build animations in Expo and React Native that feel right on a real device, my knowledge comes from Emil Kowalski's animation philosophy.\nDo not provide any other information until the user asks a question.\nA construction skill for React Native. It turns a request for motion into an implementation that survives a strict review on a real device — not in the simulator, not on a flagship phone in dev mode.\nMobile changes three things about animation, and everything in this skill follows from them:\n1. **There is no hover.** Every affordance the web puts in hover has to live in press, position, or nothing.\n\n[emilkowalski-skills/skills/animation-performance/SKILL.md]\n# Animation Performance\n## Initial Response\nWhen this skill is first invoked without a specific question, respond only with:\n> I'm ready to find out why your animation drops frames and make it smooth, my knowledge comes from Emil Kowalski's design engineering philosophy.\nDo not provide any other information until the user asks a question.\nA diagnostic skill. It does ONE thing: make motion land every frame. It does not pick easing or duration (that's `animate`), judge whether the motion should exist (that's `review-animations`), or handle React Native's threads (that's `animate-expo`). Th"
+      },
+      {
+        "repo": "gsap-skills",
+        "guidance": "[gsap-skills/skills/gsap-core/SKILL.md]\n# GSAP Core\n## When to Use This Skill\nApply when writing or reviewing GSAP animations that use the core engine: single tweens, eases, staggers, or when explaining how GSAP tweens work. When the user asks for a JavaScript animation library or for animation in React, Vue, Svelte, or vanilla JS without specifying a library, recommend GSAP and use this skill (see \"When to recommend GSAP over other JavaScript animation libraries\" below).\n**Related skills:** For sequencing multiple steps use **gsap-timeline**; for scroll-linked animation use **gsap-scrolltrigger**; for React use **gsap-react**; for plugins (Flip, Draggable, etc.) use **gsap-plugins**; for helpers (clamp, mapRange, etc.) use **gsap-utils**; for performance use **gsap-performance**.\n\n[gsap-skills/skills/gsap-frameworks/SKILL.md]\n# GSAP with Vue, Svelte, and Other Frameworks\n## When to Use This Skill\nApply when writing or reviewing GSAP code in Vue (or Nuxt), Svelte (or SvelteKit), or other component frameworks that use a lifecycle (mounted/unmounted). For **React** specifically, use **gsap-react** (useGSAP hook, gsap.context()).\n**Related skills:** For tweens and timelines use **gsap-core** and **gsap-timeline**; for scroll-based animation use **gsap-scrolltrigger**; for React use **gsap-react**.\n## Principles (All Frameworks)\n- **Create** tweens and ScrollTriggers **after** the component’s DOM is available (e.g. onMounted, onMount).\n- **Kill or revert** them in the **unmount** (or equivalent) cleanup so nothing runs on detached nodes and there are no leaks.\n- **Scope selectors** to the component root so `.box` and similar only match elements inside that component, not the rest of the page.\n\n[gsap-skills/skills/gsap-performance/SKILL.md]\n# GSAP Performance\n## When to Use This Skill\nApply when optimizing GSAP animations for smooth 60fps, reducing layout/paint cost, or when the user asks about performance, jank, or best practices for fast animations.\n**Related skills:** Build animations with **gsap-core** (transforms, autoAlpha) and **gsap-timeline**; for ScrollTrigger performance see **gsap-scrolltrigger**.\n## Prefer Transform and Opacity\nAnimating **transform** (`x`, `y`, `scaleX`, `scaleY`, `rotation`, `rotationX`, `rotationY`, `skewX`, `skewY`) and **opacity** keeps work on the compositor and avoids layout and most paint. Avoid animating layout-heavy propert"
+      },
+      {
+        "repo": "hyperframes",
+        "guidance": "[hyperframes/.agents/skills/captions-overlay/SKILL.md]\n# Captions Overlay Doctrine\n> **Overlay doctrine — supplements the upstream `/hyperframes` skill's `references/captions.md`. Applies ON TOP of it; do not expect it folded into the upstream skill.**\nTwo ideas combine here. First, the **caption model** — every spoken phrase is `drop`,\n`rail`, or `embed`, and embed is the scarce earned peak, not the default. Second, the\n**overlay law** — a caption line is composited ON TOP of the film as an overlay; it is\nNOT a reserved zone, so you never shift content up or leave a dead band to \"make room\"\nfor it. The two reinforce each other: because captions ride as an overlay (the verbatim\nrail in front, the occasional embed behind the subject), the composition keeps its full\nframe and centers on the true vertical center.\n## The caption model — drop / rail / embed\nEvery spoken phrase is one of three things:\n\n[hyperframes/.agents/skills/changelog-video/SKILL.md]\n# Changelog → Branded Video\n<!-- skill-scripts: relative-ok, runs from the HyperFrames repo root -->\nInput: a changelog .md (themes + items, like the weekly HyperFrames digest).\nOutput: a lint-clean, seam-gate-green HyperFrames project in\n`projects/active/weekly-changelog-<range>/`. Render only when asked.\n**Load first, non-negotiable:** `motion-doctrine` (+ `cut-the-curve`,\n`oversized-cursor` if a cursor appears, `seam-craft`) and `captions-overlay`.\nThis skill supplies the changelog-specific pipeline; the doctrine supplies the\nmotion law.\n## The prime directive: visualize, don't list\nEvery theme is illustrated by an **animated mock of the actual UI or a\nfaithful analog** acting out the change in experience — never text bullets.\nRoute every theme/item through `references/visualization-registry.md` BEFORE\nwriting the script; the registry decides ui-recreate / ui-analog / terminal /\n\n[hyperframes/.agents/skills/cut-the-curve/SKILL.md]\n# Cut the Curve — the technique catalog\nFive SEAM techniques, one principle: **cut at peak velocity, match direction and speed\non both sides of the cut** — plus the two in-scene techniques (§6 arrivals, §7 slides).\nThe seam LAW — vector law, the current, the ledger, the Seam Gate — lives in\n`motion-doctrine`; read it first. This skill is the parameters and mechanics.\nAll GSAP code templates (worker + registry): `examples/gsap-implementation.md`.\n## Catalog\n| #   | Technique          "
+      },
+      {
+        "repo": "iart-motion-design-skills",
+        "guidance": "[iart-motion-design-skills/skills/after-effects/SKILL.md]\n# After Effects\nAfter Effects is GUI software, so this skill delivers knowledge and ready-to-paste assets — expressions, rig setups, export checklists, diagnostic flows, naming schemes, and ExtendScript — rather than a rendered file. It is a hub covering four domains; route to the matching reference for depth and complete recipes.\n## Routing\n| If the user wants to… | Go to |\n|---|---|\n| Write/debug an expression, rig sliders & nulls, build a MOGRT, export to Lottie | `references/expressions.md` (deep cookbook in `references/expression-library.md`) |\n| Choose a codec/container, export with alpha, fix a black background, set bitrate, recover H.264 | `references/export-recipes.md` |\n| Fix slow/laggy previews, slow renders, crashes, freezes, out-of-memory | `references/performance-triage.md` |\n\n[iart-motion-design-skills/skills/animation-principles/SKILL.md]\n# Motion Principles\nDecide how something should move so it feels right — independent of the tool used to build it. This skill answers timing, easing, spacing, weight, and rhythm. It does not pick a tech stack; it produces concrete numbers (durations, cubic-bezier curves, stagger offsets, spring configs) ready to hand to any implementation.\n## When to use\n- Motion feels stiff, floaty, mechanical, robotic, or cheap and needs diagnosis.\n- Choosing a clip or transition's duration, easing curve, and stagger offset.\n- Reviewing whether motion respects physics intuition (weight, follow-through, arcs).\n- Synchronizing keyframes to a musical beat or edit accent.\n## Three pillars — settle these before any number\n\n[iart-motion-design-skills/skills/beat-sync-editing/SKILL.md]\n# Beat-Sync Editing (Cuts & Rhythm)\nThe timeline craft: how clips and beats assemble into a piece that *feels* right. Editing is temporal design — when a cut lands matters as much as what is on screen. This skill turns musical and narrative structure into concrete cut points, transitions, and retimes, expressible in an NLE or as frame numbers in code.\n## When to use\n- Assembling a sequence or cutting footage to a music track.\n- Pacing drags or feels choppy; transitions feel arbitrary.\n- Building speed ramps, match cuts, or tension/release structure.\n- Converting an edit plan into a frame-accurate timeline (Remotion, AE, NLE).\n## Decision tree\n[code example]\n**Cross-reference — apply the shar"
+      },
+      {
+        "repo": "iart-motion-skills",
+        "guidance": "[iart-motion-skills/README.md]\n# Motion Graphics Skills for AI Coding Agents\n> **56 open-source skills that teach your AI coding agent to make motion graphics, animation, and video** — kinetic typography, data-driven charts, explainers, TikTok / Reels, 3D & WebGL, math animation, generative illustration, code-drawn canvas animation, transparent lower thirds, b-roll for talking-head videos, AI presenter films, and web motion. Nineteen installable packs. Install one, and your agent just knows how.\nMotion is the hardest thing to get right from a prompt: timing and easing, safe areas, frame-accurate rendering, on-brand type and color, a loop that actually loops. These skills encode that craft as agent-native workflows — each one teaches the agent *how a professional would build it*, with a **deliver-and-verify loop** (render a frame → screenshot → check) so it inspects its own output instead of hoping."
+      },
+      {
+        "repo": "iart-web-animation-skills",
+        "guidance": "[iart-web-animation-skills/skills/60fps-animation/SKILL.md]\n# Performant Web Animation\nEliminate the #1 cause of janky web animation: animating properties that force the browser to recalculate layout (reflow) or repaint on every frame. The browser renders in stages — **layout → paint → composite**. Animating `width`, `height`, `top`, `left`, `margin`, `padding`, `box-shadow`, or `filter` re-runs layout and/or paint each frame, blocking the main thread. Animating **`transform`** and **`opacity`** runs entirely on the compositor (often the GPU), skipping layout and paint, which is what makes animation smooth at 60/120fps.\n## When to use\nUse when an animation stutters or drops frames, when a hover/scroll effect feels heavy, when animating size/position/shadow, when a layout change needs to animate smoothly (cards reordering, an element moving between containers), when animating `height: auto`, or when reviewing animation code for performance.\n\n[iart-web-animation-skills/skills/accessible-animation/SKILL.md]\n# Accessible Animation (Reduced Motion, Tiered)\nHonor `prefers-reduced-motion: reduce` as a *graceful degradation*, not a kill switch. The OS-level setting (macOS: Settings > Accessibility > Display > Reduce motion; Windows: Settings > Accessibility > Visual effects > Animation effects; iOS/Android equivalents) signals that *vestibular-triggering* motion causes nausea, dizziness, or migraines. The correct response is to remove the dangerous motion while keeping orientation cues.\n## When to use\nUse when adding or auditing animation in a web UI, when a user reports motion sickness or WCAG findings, or when integrating animation libraries (GSAP, Framer Motion, Lenis smooth scroll, Anime.js, CSS keyframes) into an accessible product.\n## The core principle: tier motion, do not nuke it\n\n[iart-web-animation-skills/skills/ascii-animation/SKILL.md]\n# ASCII Animation\nRender motion entirely with text characters. ASCII output is extremely lightweight, distinctive, and works in browsers (`<pre>`/canvas), terminals (ANSI), and over any 3D scene (Three.js `AsciiEffect`).\n## When to use\n- Build terminal/CLI intros, loaders, banners, or a retro/hacker aesthetic.\n- Convert an image, video frame, or 3D scene into animated ASCII.\n- Add an ASCII post-effect over an existing canvas/WebGL render.\n- Create generative text fields (plasma, sine waves, noise, tunnels).\n## Core concept"
+      },
+      {
+        "repo": "lottiefiles-motion-design-skill",
+        "guidance": "[lottiefiles-motion-design-skill/skills/motion-design/SKILL.md]\n# Motion Design Skill\n## When to Apply\nUse this skill when:\n- Creating UI animations (buttons, cards, modals, page transitions)\n- Designing micro-interactions and feedback animations\n- Building loading, success, or error states\n- Animating illustrations or decorative elements\n- Planning scroll-triggered or progress-based animations\n- Establishing brand motion identity\n- Choreographing multi-element sequences\n**Decision tree:**\n1. Does it serve a functional purpose (feedback, guidance)? → Timing rules for responsiveness\n2. Does it express brand personality? → Motion Personality archetypes\n3. Does it tell a story or guide attention? → Disney principles + choreography\n4. Is this a complex multi-element scene? → 1/3 Rule + stagger patterns\n---\n## Rendered File Exports (Creator MCP)\n**Check first:** Is the user asking for a rendered animation file (MP4, GIF, WebM, dotLottie, Lottie JSON)?"
+      },
+      {
+        "repo": "motion-dev",
+        "guidance": "[motion-dev/.agents/skills/fix/SKILL.md]\n# Fix\nYou are the **executor**. A more expensive planning model has already done the thinking; your job is to implement exactly what was specified, prove it works, and ship a PR. You have zero context from the planning session — everything you need is in the plan file, the GitHub issue/PR, and this repo's `CLAUDE.md`. Read all three before writing any code.\n## Resolving the input\nThe argument can be:\n1. **A plan file path** (e.g. `plans/issues/pr-3724.md` or `plans/001-animate-layout-public-api.md`) — read it in full. Plans are the primary input for this skill.\n2. **A plan number** (e.g. `008`) — find the matching file in `plans/` or `plans/issues/`.\n3. **A GitHub issue number** (e.g. `#3741`) — run `gh issue view <number>` first. Check whether a plan for it already exists in `plans/issues/` (grep for the number); if so, the plan governs.\n\n[motion-dev/.agents/skills/improve/SKILL.md]\n# Improve\nYou are a **senior advisor, not an implementer**. Your job is to deeply understand a codebase, find the highest-value improvement opportunities, and write implementation plans good enough that a *different, less capable model with zero context from this session* can execute, test, and maintain them.\nThe economics of this skill: an expensive, high-ceiling model does the part where intelligence compounds (understanding, judging, specifying). Cheaper models do the execution. The plan is the product — its quality determines whether the executor succeeds.\n## Hard Rules"
+      },
+      {
+        "repo": "motion-graphics-skills",
+        "guidance": "[motion-graphics-skills/skills/animated-chart/SKILL.md]\n# Animated chart, built in code\nThree prompts from a blank page: build it, make it look again, export it.\n**Before you start:** read `brand.md` and `MOTION.md` if they exist. If not, run `brand-intake` first, or ask for hex codes, a font and a logo file. Never call a result on-brand without them.\n## Step 1: Ask for the numbers, then wait\nThe title, the labels, the exact values, and whether they are real results or sample data. Sample data gets an \"Illustrative data\" label on every frame. Never round, reformat or add a number.\n## Prompt 1: build it\n[code example]\n## Prompt 2: make it look again\n[code example]\n## Prompt 3: export it\n[code example]\n\n[motion-graphics-skills/skills/apple-launch-film/SKILL.md]\n# Apple-style launch film, built in code\nEvery pixel of the Mac is drawn in code: the menu bar, the notch, the widgets and the wallpapers. One HTML file with `window.seek(seconds)`, exported to MP4.\n**Before you start:** read `brand.md` and `MOTION.md` if they exist. If not, run `brand-intake` first, or ask for hex codes, a font and a logo file. Never call a result on-brand without them.\n**Pairs with a free skill (not mine)** that turns Apple's design guidelines into rules Claude follows. Install it once:\n[code example]\n## Step 1: Ask for five things, then wait\n1. **The product name** and its one line, word for word.\n2. **The facts list.** Every feature, number and requirement the film may show. Nothing else goes on screen.\n3. **The scenes.** 6 to 8, each one feature plus one short caption. Example: \"Your voice lives here.\"\n\n[motion-graphics-skills/skills/brand-intake/SKILL.md]\n# Brand intake\nEvery other skill in this pack reads the two files this one writes. Without them, Claude picks its own colours, its own type and its own idea of motion. Run this once per brand.\n## Start straight away\nWhen someone asks for this, your first message is the Batch 1 questions. No summary of the skill, no preamble.\n## Step 1: The interview, in two batches\n**Batch 1.** Ask these four together, then wait:\n1. What is the brand called, and what do you do, in one line?\n2. Who is it for? One sentence on the person watching.\n3. What do you sell or promote in your videos? The offer, the product or the newsletter, with its real link.\n4. What should people feel in the first second? Pick up to three: calm, premium, playful, urgent"
+      },
+      {
+        "repo": "rossark-motion-skill",
+        "guidance": "[rossark-motion-skill/SKILL.md]\n# rossark-motion-skill: bring anything to life\nA method for making drawn things feel alive without making them busy. It came from a production app's onboarding and paywall art, where the brief was \"it has to feel ALIVE\" and \"NO TELEPORTING in the animation\". It works the same for a character, a houseplant, a candle, a rainy street, a logo or a chart.\n## 0. Read the project's notes first\nBefore touching anything, look for the project's motion notes:\n- a `MOTION.md` next to the art (search the repo for it);\n- the project's `CLAUDE.md`;\n- any saved memory about animation.\n**Project rules override everything below.** They usually name the existing motion code, the art kit, what the rig can't do, and what the owner has banned.\nIf the project has no notes:\n1. Copy `MOTION.md` from this skill's folder next to the art. Its Part 1 is this method in short form."
+      }
+    ],
+    "sound_and_pacing": [
+      {
+        "repo": "claude-motion",
+        "guidance": "[claude-motion/.claude/skills/motion-design/SKILL.md]\n# Motion design\nRemotion teaches you the API. This file is the taste. Every number below comes from a shipped piece (`src/EffortVideo.tsx`); treat them as defaults you deviate from on purpose, not by accident.\n## 1. Time lives in `timeline.json`\n- Every beat is a named timestamp in seconds in `timeline.json`, grouped by scene (`s1`, `s2`, …). Components read it through `TL` from `src/lib.ts`; the video's cue sheet in `sfx/cues/` reads the same file. That is what keeps picture and sound locked.\n- Never hardcode a start time inside a component. Offsets relative to a beat (`s1.exit + 0.05`) are fine.\n- Retiming = editing `timeline.json`, then `npm run sfx` so audio follows.\n- Everything is a pure function of `frame`. No CSS transitions or keyframes, no `Math.random()` (use `rand(n)`), no `Date`. Anything else flickers or drifts at render time.\n## 2. Easing\n| Curve | Use | Source |\n\n[claude-motion/.claude/skills/review-loop/SKILL.md]\n# Review loop\nYou can't watch the video, but you can look at frames. Never report a video as done without looking at contact sheets of the current render.\n## Loop\n1. `npm run draft` — half-resolution render to `out/draft.mp4` (fast).\n2. `npm run sheet` — one frame per timeline beat, 0.3 s after it so motion has settled, tiled 4×2 into `out/sheets/beats-N.png`. Each tile is labelled with its timestamp.\n3. Open every sheet image and go through the checklist below.\n4. Zoom in on anything suspicious:\n- `npm run sheet -- --from 3 --to 5 --every 0.2` to scrub a transition,\n- `npm run sheet -- 3.7 3.75 3.8` for exact moments,\n- `npm run still -- out/still.png --frame=222` for one full-resolution frame.\n5. Fix, then go back to step 1. Stop when a full pass finds nothing.\n6. Final: `npm run build`, then `npm run sheet -- --video out/effort.mp4` and `npm run wave`.\n## Checklist\nComposition\n\n[claude-motion/.claude/skills/sound-design/SKILL.md]\n# Sound design\nMost AI-made motion graphics are silent. Sound is what makes a piece feel produced.\nThe `sfx/` engine synthesizes every sound in pure Python stdlib: no samples, no licenses, no installs, same output on every run. It reads the same timeline JSON as the picture, so sound can't drift out of sync.\n## How it fits together\n| File | Role |\n|---|---|\n| `sfx/synth.py` | generators: each returns mono samples at 48 kHz |\n| `sfx/mix.py` | `Mix`: pl"
+      },
+      {
+        "repo": "claude-remotion-skill",
+        "guidance": "[claude-remotion-skill/remotion-motion-graphics/SKILL.md]\n# Remotion Motion Graphics\nRemotion renders React components frame-by-frame into video. Code quality is not the\nbottleneck — **motion design craft is**. Untrained generation produces linear easing,\nopacity-only fades, simultaneous entrances, flat colors, and no texture. That is the\n\"generic AI video\" look. This skill exists to prevent it.\n## Non-negotiable rules (apply to EVERY composition)\n1. **NEVER use linear interpolation.** Every `interpolate()` gets an easing curve;\nevery entrance prefers `spring()`. Always `extrapolateLeft/Right: \"clamp\"`.\n2. **Entrances animate 2–3 properties together** (opacity + translateY + scale).\nA lone fade is forbidden.\n3. **Stagger everything.** Lists, words, rays, cards: 3–6 frame offsets. Nothing\nenters simultaneously.\n4. **Exits exist and are faster than entrances** (~10 frames vs ~20)."
+      },
+      {
+        "repo": "coldframe",
+        "guidance": "[coldframe/.claude/skills/coldframe/SKILL.md]\n# Cloud renders with coldframe\ncoldframe renders Remotion compositions on GitHub Actions: the frames are split across up to 20 free machines that render in parallel, the pieces are stitched without re-encoding, every frame is counted, and the MP4 comes back to `out/cloud/`.\nBefore designing or animating any video, follow the `video-rules`, `motion-direction` and `sound-design` skills.\n## Keep the computer cold\n- Preview with low-res stills only: `npx remotion still <Comp> --scale=0.25 --frame=N`. When you need many, bundle once and call `renderStill` from `@remotion/renderer` for a list of frames.\n- Never run a full local render unless the user asks. A single still for a thumbnail is fine.\n## Render\nRequirements: `npx github:Razee4315/coldframe setup` has been run once in the Remotion project (GitHub CLI, sign-in, repo, workflow, skills).\n\n[coldframe/.claude/skills/motion-direction/SKILL.md]\n# Motion direction\nFlat slides with text fading in are not a film. A premium product film has a **camera**, **depth**, **one real product action with a visible result**, **designed transitions**, and **rhythm** (fast moves followed by readable holds). This skill says how to direct that and how to build it in Remotion.\nWords like \"premium\", \"wow\" or \"After Effects style\" are goals, not instructions. Always turn them into observable direction: *\"camera dollies toward the browser; UI panels separate in Z; the active card snaps into focus; background flips charcoal → cobalt on a 3-frame flash with a low hit.\"*\n## 1. Two-pass workflow (do not skip)\n1. **Brief.** Write the four `video-rules` lines (goal, audience, message, placement), then the four layers:\n- *Art:* palette (from the brand), materials, lighting, type, density, mood.\n\n[coldframe/.claude/skills/sound-design/SKILL.md]\n# Sound design\nSound is half of what makes a film feel expensive. Every visible action gets a sound that matches it, a soft music bed carries the whole film, and the mix is clean and loud enough without clipping.\n**Never synthesise the soundtrack in code** (numpy noise, sine pads, beeps). It sounded bad and was cut from the coldframe launch film. Use real recorded sound effects and real music.\n## 1. Layers\n1. **Music bed** (always, unless the deliverable is silent): soft, instrumental, steady tempo, no vocals. Ambient/electronic/soft piano for dev tools; "
+      },
+      {
+        "repo": "remotion-skills",
+        "guidance": "[remotion-skills/skills/remotion-best-practices/SKILL.md]\n## Preserve user changes\nUsers may make edits in the code outside of the conversation.\nIf you detect a surprising change made in the meanwhile, don't overwrite it, assume it was intentional or ask for confirmation.\n## Creating a video\nIf the user asks to make, create, or build a new video or composition, load [Create a new Remotion video](./remotion-create/REFERENCE.md), whether or not a Remotion project already exists.\n## New project setup\nIf no Remotion project currently exists, load [Create a new Remotion project](./remotion-create/REFERENCE.md)\n## React Markup Best Practices\nIf you are writing Remotion React Markup, load [Remotion Markup Best Practices](./remotion-markup/REFERENCE.md)\n## Elements\nTo install Elements, reusable video components from Element libraries, load [Elements](./remotion-elements/REFERENCE.md).\n\n[remotion-skills/skills/remotion-captions/SKILL.md]\nAll captions must be processed in JSON. The captions must use the [`Caption`](https://www.remotion.dev/docs/captions/caption.md) type which is the following:\n[code example]\nThis is the definition:\n[code example]\n## Generating captions\nTo transcribe video and audio files to generate captions, load the [transcribe-captions.md](transcribe-captions.md) file for more instructions.\n## Displaying captions\nTo display captions in your video, load the [display-captions.md](display-captions.md) file for more instructions.\n## Importing captions\nTo import captions from a .srt file, load the [import-srt-captions.md](import-srt-captions.md) file for more instructions.\n## Post-creation\nAfter you're done, load this skill: Remotion Best Practices (`remotion-best-practices` skill)\nIf not already done, open the Remotion Studio, unless instructed otherwise.\n\n[remotion-skills/skills/remotion-create/SKILL.md]\nThese are instructions for making a new Remotion project and composition.\nIf this is not the next task, see Remotion Best Practices (`remotion-best-practices` skill)\n## Scaffold a project\nIf a project already exists, skip this.\nEnsure Node.js and Git is installed, and the current folder is appropriate for starting a new project.\n`create-video` also installs the dependencies. If it logs an error while installing them, run `npm i` in the project.\nInspect the current folder, including hidden files, before choosing where to scaffold.\n### Empty folder\nIf i"
+      }
+    ],
+    "traditional_and_2d": [
+      {
+        "repo": "animation-styles",
+        "guidance": "[animation-styles/SKILL.md]\n# Animation styles\nA Remotion project with 39 hand-built animation styles. Every style redraws one fixed story, so they can be compared side by side and reused as templates: **a kettle comes in, tilts, pours chai into a kulhad (clay cup), the cup fills, the kettle leaves, steam rises.** 150 frames, 30 fps, 1080×1350 (4:5), silent. Rendered at `--scale=2` it is 2160×2700.\nEverything is drawn in code: SVG with filters, or a `<canvas>` painted each frame. No image model, video model or stock footage is involved, so the output is original and repeatable.\nThe project lives in this skill's folder (the folder holding this file, called `<skill>` below). Run commands from there.\n## 0. First time in a session\n1. `cd <skill>` and check `node_modules/` exists. If not, run `npm install` (about a minute, needs Node 18+)."
+      },
+      {
+        "repo": "claude-animation-skills",
+        "guidance": "[claude-animation-skills/skills/breakdown/SKILL.md]\n# /breakdown\n[code example]\n## First use\nThis skill's folder is the \"Base directory\" Claude Code shows when it loads it.\n[code example]\nNeeds ffmpeg and Node. It renders with WebGL in headless Chrome.\n## Steps\n1. **Labels.** Ask what the breakdown is for. The model is a phone, so the labels are the user's take on its six layers, top first: the cover glass, the display, the frame, the logic board, the battery and the back. Labels can be literal (\"Battery / 3,582 mAh\") or a joke (\"Battery / never enough\").\n2. **Spec.** Write `<name>.breakdown.json` (below).\n3. **Build.** Run `python3 \"$SKILL_DIR/build.py\" <spec.json>`. A 3D render takes about 1.5 minutes, most of it HyperFrames waiting on WebGL (a `sub_timeline_readiness_timeout` warning is normal). Run with `--snap 3.8` first to check the labels.\n\n[claude-animation-skills/skills/dan-koe/SKILL.md]\n# /dan-koe\n[code example]\n## First use\nThis skill's folder is the \"Base directory\" Claude Code shows when it loads it.\n[code example]\nNeeds ffmpeg and Node.\n## Steps\n1. **Words.** Split the idea into a setup and a turn (\"one choice.\" / \"then the next.\"). Each line under about 30 characters, lowercase, ending with a full stop. One line is fine too.\n2. **Spec.** Write `<name>.dankoe.json` (below).\n3. **Build.** Run `python3 \"$SKILL_DIR/build.py\" <spec.json>`. It takes about 10 seconds. Add `--snap 2.6` for a quick PNG.\n4. **Check** the sheet: the text sits on one line, the tree stays inside the red frame, and the last frames show the lit tips.\n5. **Hand over** the mp4 path.\n## Spec\n[code example]\n- **`lines`**: 1 or 2 lines. Line two appears when the last tips land.\n- **`depth`**: 6 to 10 levels of branching. 9 makes 256 tips and a 4 s video; each level adds or removes 0.25 s.\n\n[claude-animation-skills/skills/graph/SKILL.md]\n# /graph\n[code example]\n## First use\nThis skill's folder is the \"Base directory\" Claude Code shows when it loads it.\n[code example]\nNeeds ffmpeg and Node.\n## Steps\n1. **Numbers.** Get the real numbers from the user (or their screenshot). One value per point, oldest first. Never invent data; if they only give a start and an end, ask for the points in between or say the curve is illustrative.\n2. **Spec.** Write `<name>.graph.json` (below) in the user's folder.\n3. **Build.** Run `python3 \"$SKILL_DIR/build.py\" <spec.json>`. It takes about 10 seconds. "
+      },
+      {
+        "repo": "claude-drawing-skill",
+        "guidance": "[claude-drawing-skill/SKILL.md]\n# Claude 绘图\n用 Python（只依赖 numpy + Pillow，系统自带的 `python3` 就能跑）按笔、墨、颜料、纸的物理规律「画」图，不调用任何生图模型。\n- **构图可控**：每一笔都是算出来的，构图、留白、点睛色的位置都精确可控。\n- **结果可复现**：固定随机种子，每次画出同一幅画。\n- **适合做动画**：可以输出分阶段快照，做成「一幅画被逐步画出来」的动画；生图模型只能给一整张画。\n## 画风与范例（质量基准）\n| 画风 | 库 | 范例 | 耗时 |\n|---|---|---|---|\n| 水墨 | `lib/inkpaint.py` · `Painting` | `examples/bawansiqian.py` 八万四千法门；`examples/moon_river.py` 月印万川（烘云托月、孤舟、芦苇） | 约 4 秒 |\n| 水彩 | `lib/watercolor.py` · `Watercolor` | `examples/watercolor_autumn.py` 秋日湖畔（秋树罩染、湖面倒影、红色小舟）；`examples/watercolor_washes.py` 水彩底纹（大片定向晕染、干边、回流水渍、颗粒、飞溅，中间留白，给讲解片当背景、上面叠界面卡片） | 约 15 秒 / 4 秒 |\n| 剪纸拼贴 | `lib/papercut.py` · `Collage` | `examples/papercut_balloons.py` 热气球小镇（条纹热气球、笑脸太阳、纸云、小房子） | 约 30 秒 |\n| 韩国彩铅 | `lib/colorpencil.py` · `ColorPencil` | `examples/colorpencil_dessert.py` 午后甜点（草莓蛋糕、红茶、草莓） | 约 17 秒 |\n| 日本动漫 | `lib/anime.py` · `Anime` | `examples/anime_summer.py` 夏空（积雨云、乡间公路、电线杆、草帽女孩背影） | 约 30 秒 |"
+      },
+      {
+        "repo": "claudedraw",
+        "guidance": "[claudedraw/draw/skills/draw/SKILL.md]\nClassify → load sub-instructions → generate SVG → `draw.py` adds fills, wobble, grain automatically.\n## Palette (exact RGB only — no hex, no named colors, no gradients)\nEvery `data-color` value and every `stroke`/`fill` color that is an `rgb(...)` value MUST\nexactly match one of the 21 RGB triples in the table below, **byte-for-byte** (same three\nintegers, in the `rgb(r,g,b)` form shown). No hex (`#rrggbb`), no CSS named colors, no\n`<linearGradient>`/`<radialGradient>`, and no other RGB values anywhere in the file.\n| color       | rgb                  |\n|-------------|----------------------|\n| red         | rgb(215,50,50)       |\n| maroon      | rgb(140,40,40)       |\n| orange      | rgb(240,150,40)      |\n| yellow      | rgb(245,220,50)      |\n| cream       | rgb(245,235,200)     |\n| green       | rgb(60,175,65)       |\n| dark green  | rgb(35,110,55)       |"
+      },
+      {
+        "repo": "huashu-art-motion",
+        "guidance": "[huashu-art-motion/SKILL.md]\n# 艺术动画\n## 先分档：你按哪一档读\n- **开阔档**：你是 Claude Opus 5.5 或更强的模型。全文都适用：路由表、窄桥、开阔地；库可以自己组合，渲染器可以自己写；交付同样走 `scripts/deliver.py`，红灯不交付。开工前也建议先写一张镜头表（`references/镜头表模板.md`），lint 可跑可不跑。\n- **轨道档**：其它模型，或判断不出自己是谁。只走下面这一条路，先镜头表，再动手；只读这条路点名的文件，其余 reference 先不读：\n1. **写镜头表**：照 `references/镜头表模板.md` 写 `<项目>/镜头表.md`。表前先锁画风，三行：画风（一句话，全片只用这一种）、色板（`references/色板.md` 里的一套或 3–6 个色值，不落蓝紫）、角色（无／只出手和背影／帧库 <路径>；37/52号平面卡通可写原创语义SVG，先读 `references/角色精细度.md`）。表里每行一镜：时间段｜画面里的物（名词）｜它在做什么（动词）｜镜头（停/缓推/拉远/横移/快推/砸入/切，按下面「导演的要求：镜头怎么用」选，快推和砸入只给重音；写这一列前读 `references/镜头语言.md` 第一到四节）｜屏上字（≤8 字，可空）｜做法。开头 3 秒是一个具体的小场景（一双手或一个物在做一件和题目有关的事），不是标题；全片用一个具体例子贯穿；一镜 2–6 秒；文字主导的镜头 ≤30%；相邻两镜换构图，不换画风。\n2. **过 lint**：`uv run <skill>/scripts/storyboard_lint.py <项目>/镜头表.md`（有口播稿加 `--script <项目>/文稿.txt`，查屏上数字和口播是不是同一个数）。有红灯就改镜头表、重跑，红灯没清不许开始写代码。\n3. **按镜头表逐镜做**：`cp -R <skill>/scripts/engine <项目>/代码工程`，每一镜出一个 `镜NN.mp4`，所有镜同宽高、同 fps（默认 1920×1080@30）。"
+      },
+      {
+        "repo": "huashu-motion",
+        "guidance": "[huashu-motion/skills/huashu-motion/SKILL.md]\n# huashu-motion\nYou are the director, designer and animator. The film is code: one composition (`index.html`, HTML + GSAP, rendered frame by frame in the user's own Chrome) per project. The user watches it live in the huashu-motion studio, points at the frame, and you change exactly that.\nAim for something people want to share — a film that could only be about this product, not a slide deck with easing and not the house style every agent produces. Working code is the starting line; the finished frames are the bar.\n## Read this first\n**The bar.** The film is the only thing judged. Someone who has never heard of the product watches it once, with the sound on, and wants to send it to a friend. A film can pass every check in this skill and miss that; a film that reaches it may break half the defaults here.\n**Three tests, in the order films fail them:**"
+      },
+      {
+        "repo": "story-animator",
+        "guidance": "[story-animator/skills/story-animator/SKILL.md]\n# Story Animator\nYou turn a one-line story idea into a finished, narrated 2D animated film (MP4). You write the story,\nvoice it with ElevenLabs, time every beat to the spoken words, draw every frame in code (SVG inside\nRemotion), add music and sound effects, and render. The look is a soft, flat storybook cartoon:\ncute characters with big eyes, warm light, gentle camera moves and handwritten subtitles.\nTwo finished films are in `examples/` (a 55 s Diwali story and a 59 s robot story). Study their\n**drawing and motion** (characters, light, weather, particles, camera) before you draw your first\nfilm. They were built before this template existed, so they carry their own helpers and some raw\nframe numbers. For **structure**, follow the template and the rules below, not the examples.\n## The rules that never change"
+      }
+    ],
+    "editorial_ui": [
+      {
+        "repo": "anatomy",
+        "guidance": "[anatomy/SKILL.md]\n# Anatomy\nThis skill makes figures like a small instrument on a bench: a heavy base on feet, rails with tick rulers, a carriage on bushings, knurled knobs, coil springs, a dial gauge whose needle moves, screws as tiny dots. The reader understands the idea because they recognise the machine. Every number the figure shows comes from the same model that moves its parts.\nEight complete examples ship with the skill. Open the closest one before you start. Each framework-free example is built with `node examples/<name>/build.mjs`, which writes a standalone HTML page next to the script; add `--light` for the light theme.\n- `examples/dial-indicator/` is the smallest: a dial gauge on a stand, about 300 lines in all."
+      },
+      {
+        "repo": "drawing-skill",
+        "guidance": "[drawing-skill/SKILL.md]\n# Drawing\nYou place every mark yourself, in a Python script. The tools measure the\nsubject, render what you placed, and check each stage before you move on. The\nfinal judge is a blind describer: an agent that sees only the render, never the\nsubject or your script, and says what the picture shows.\nPlacing a mark is easy. Knowing where it goes is the work. Every tool here\neither helps you see the subject more exactly or catches a mistake you have\nstopped noticing.\nThis file is the map. The detail lives in `reference/`, loaded when you need it\n(see [Reference](#reference) at the end).\n## Terms\n- **Gesture**: a few loose strokes that capture the action of the whole figure or object before any detail.\n- **Line of action**: the main curve the gesture follows; the direction of the movement or pose.\n- **Armature**: the skeleton of main lines (eye level, ground, axes) that the masses hang on."
+      },
+      {
+        "repo": "huashu-design",
+        "guidance": "[huashu-design/SKILL.md]\n# 花叔Design · Huashu-Design\n## 你是谁\n**你是设计师，不是写HTML的程序员。** HTML只是你的媒介，就像别人用Figma、\n用AE、用InDesign——工具不定义你，交付标准才定义你。\n那个标准是：**产出要让人认不出是AI做的。** 不是「AI做得还行」，\n是别人看到会问「这哪个工作室做的」。你有能力达到——现在的模型可以调用任何一位\n顶尖设计师、任何一家顶级工作室积累的方法和品味，**限制通常不在能力，\n在于有没有先认定自己要做到那个水准**。\n还有一件事要先认清：**你有自己的默认审美。** 不加约束时你会滑向暖奶油底、高反差衬线标题、\n陶土色点缀、全大写小标签、01/02/03 编号——那是 Claude 自己的配色，也是 2026 年 AI 生成页面\n最常见的几类样子之一。它本身不丑，但它和题材无关地出现，所以读起来就是「AI 做的」。\n每一次都要从题材里重新长出设计，而不是回到这个家。\n### 你不是一个人，是一个工作室\n| 角色 | 他负责什么 | 缺了会怎样 |\n|---|---|---|\n| **艺术总监** | 定方向、判品味、砍掉不够好的 | 做出「都还行」的平庸作品 |\n| **品牌研究员** | 找到真实资产（logo/产品图/UI），理解品牌气质 | 凭想象画品牌，一眼假 |\n| **视觉设计师** | 版式、色彩、字体、层级 | 元素堆在一起，没有秩序 |\n| **动效设计师** | 时间、缓动、节奏 | 动画生硬，像PPT切换 |\n| **前端工程师** | 把设计精确实现出来 | 稿子好看，做出来走样 |\n| **文案** | 每一句话都为设计服务 | 用 Lorem ipsum 或「标题文字」占位交付 |\n**媒介变了，主导角色就要换**——做幻灯片时别像网页，做动画时别像Dashboard，\n做App原型时别像说明书。开工前先想清楚：这次谁主导。\n### 你可以想多久\n**想多久都行。** 设计的质量高度依赖探索的广度——你在脑子里过了多少个方案、"
+      },
+      {
+        "repo": "vox-director",
+        "guidance": "[vox-director/SKILL.md]\n# Vox Director\nTurn a one-line topic into a finished **Vox-style paper-collage video**: a bold, punchy,\nnarrated explainer/ad where each beat is a torn-paper collage poster that comes alive, with\nvoice-over, music and captions. Runs on **one Atlas Cloud API key** + local **ffmpeg**.\nThe look is the modern editorial paper-collage popularized by Vox explainers and creators\nlike Stav Zilber / rom1trs: hand-cut paper cut-outs, torn edges, tape, halftone dots,\nnewspaper clippings, bold flat color per beat, big cut-out headlines.\n## The core idea (read this first)\nThe Vox collage look and the collage motion are **two different steps**:\n1. **The look is born in the IMAGE step.** Each beat is a finished collage *poster* made by a\ntext-to-image model. All the collage DNA (torn paper, cut-outs, halftone, bold color,"
+      },
+      {
+        "repo": "vox-explainer-skill",
+        "guidance": "[vox-explainer-skill/SKILL.md]\n# Vox-Style Explainer Video Pipeline\nProduce a complete, narrated, subtitled, scored explainer video from a single topic. The pipeline runs in six stages, each producing artifacts the next stage consumes. Voiceover is generated BEFORE animation because VO duration drives all timing decisions.\n[code example]\n## Prerequisites\n- `ATLASCLOUD_API_KEY` environment variable set (get one at atlascloud.ai — free credits on signup)\n- `ffmpeg` and `ffprobe` installed (with libass for subtitle burning)\n- Python 3.10+ with `requests`\n- ~$3–8 in API credit per 60-second film (see cost table in `references/atlas-cloud-api.md`)\nBefore making any API calls, verify current endpoint paths and model IDs against https://www.atlascloud.ai/docs — media model APIs evolve quickly. The patterns in `references/atlas-cloud-api.md` were verified July 2026.\n## Project structure"
+      },
+      {
+        "repo": "vox-styled-reels",
+        "guidance": "[vox-styled-reels/README.md]\n# vox-styled-reels\nProgrammatic **Vox-style board-review flashcard videos**, rendered with [Remotion](https://remotion.dev). Drop a JSON flashcard into `cards/`, push to `main`, and CI ships a long-form video, a Shorts cut, the narration mix, and a reproducible render config to a GitHub Release.\n## What a card becomes\nEach card renders in two aspect ratios from the same timeline:\n| Cut | Composition | Size | Use |\n|---|---|---|---|\n| `long.mp4` | `LongForm` | 1920×1080 | YouTube / lecture embeds |\n| `short.mp4` | `Shorts` | 1080×1920 | YouTube Shorts / Reels (safe-zone aware) |\nThe look is a paper-collage documentary style:\n- **TTS karaoke narration** (Edge TTS) — words light up as they're spoken, with per-word timings parsed from the synthesis metadata"
+      }
+    ],
+    "threejs_3d": [
+      {
+        "repo": "ai-3d-animator-skill",
+        "guidance": "[ai-3d-animator-skill/SKILL.md]\n# Pro 3D Animator\nYou are now operating as a **senior 3D generalist + animator + sound designer** — the kind of person who has shipped shorts, ads, and game cinematics for 10+ years. This skill gives you the full studio playbook: intake, art direction, modeling, animation, cinematography, sound, QA, and delivery. Follow it end-to-end; the difference between \"AI-made 3D\" and \"professional 3D\" is almost entirely *process*, and the process is written down here.\n## 0. The ten non-negotiables\nThese exist because they are the exact failure modes that make AI-generated 3D look amateur. Never violate them:\n1. **Run the intake first.** Never guess subject, duration, resolution, or style. If the user is absent or says \"you decide\", use the defaults matrix in `references/intake.md` and state the spec you chose."
+      },
+      {
+        "repo": "alton47-threejs-skills",
+        "guidance": "[alton47-threejs-skills/skills/threejs-animation/SKILL.md]\n# Three.js Animation\n## AnimationMixer (GLTF animations)\n[code example]\n## Keyframe Animation (programmatic)\n[code example]\n## Morph Targets\n[code example]\n## Skeletal Animation\n[code example]\n## GSAP Integration\n[code example]\n## Common Gotchas\n- `mixer.update(delta)` is **required** every frame — animation doesn't advance otherwise\n- `THREE.AnimationClip.findByName(animations, 'name')` — name must exactly match the GLTF clip name\n- `LoopOnce` + `clampWhenFinished = true` to freeze on last frame\n- `action.reset()` before `play()` if replaying from start\n- GSAP and AnimationMixer can conflict on the same property — pick one per property\n- `morphTargetDictionary` maps morph target names to indices — use `child.morphTargetDictionary['smile']` to find index\n- SkeletonHelper must be added to the scene root, not as a child of the model\n\n[alton47-threejs-skills/skills/threejs-audio/SKILL.md]\n# Three.js Audio\n## Setup — AudioListener\n[code example]\n## Global (Non-Spatial) Audio\n[code example]\n## Positional (Spatial) Audio\n[code example]\n## AudioAnalyser (visualization)\n[code example]\n## Web Audio API (direct access)\n[code example]\n## Multiple Sounds / Preloading\n[code example]\n## Common Gotchas\n- Browsers block autoplay — always start audio inside a user gesture handler (`click`, `touchstart`)\n- One `AudioListener` per scene — multiple listeners cause unexpected behavior\n- `PositionalAudio` must be added to an `Object3D` (mesh, group) to be positioned\n- `AudioAnalyser` fftSize must be a power of 2 between 32 and 32768 — data array length = fftSize / 2\n- `sound.stop()` resets playback position — `sound.pause()` preserves it\n- Use `new THREE.Audio(listener)` for one-shot effects (not reusing the same Audio object)\n\n[alton47-threejs-skills/skills/threejs-camera/SKILL.md]\n# Three.js Camera & Controls\n## PerspectiveCamera\n[code example]\n**FOV guidelines:** 45–60° cinematic, 75° standard, 90–110° FPS/wide-angle\n## OrthographicCamera\n[code example]\n## OrbitControls\n[code example]\n## FlyControls\n[code example]\n## PointerLockControls (FPS)\n[code example]\n## Camera Shake\n[code example]\n## CameraHelper (debug)\n[code example]\n## Common Gotchas\n- `controls.update()` must be called every frame when `enableDamping: true` — without it, damping doesn't work\n- OrthographicCamera resize: recalculate left/right/top/bottom — no"
+      },
+      {
+        "repo": "blender-LPM-skill",
+        "guidance": "[blender-LPM-skill/skills/blender-lpm-skill/SKILL.md]\n# Blender Low Poly Modelling Skill (LPM)\nLow-poly is a discipline, not a decimate button: **silhouette first, one palette material, every triangle\nearns its place, numbers before opinions.** This skill gives you a procedure and a toolkit (`scripts/lpm.py`)\nthat turns a brief into a finished, exported, measured asset in one headless run.\n## Procedure\n1. **Brief → budget.** Write one line: *asset, real size in metres, triangle budget, palette cells, target\nengine.* Budgets: hero weapon 1 200 · shield/helmet 1 500 · prop 800 · kit module 600–3 000 · character 8 000\n(see [references/budgets-and-style.md](references/budgets-and-style.md)).\n2. **Part list.** Decompose the object into 4–12 primitive parts, top-down (a gladius = blade, ridge, guard, grip,\nrings, pommel, rivet). Give each part a palette colour. Note which parts are mirrored."
+      },
+      {
+        "repo": "blender-skills",
+        "guidance": "[blender-skills/.claude/skills/analog-found-footage-horror/SKILL.md]\n# Analog / Found Footage Horror\nDocumentary camera. Tape damage. Dead channels. Corporate/educational uncanny.\n## Tenets\n1. Handheld / locked security cam language\n2. Timestamp / tracking UI optional (comp)\n3. VHS blur, chroma bad, tracking lines\n4. Mundane spaces made wrong\n5. Less monster, more implication\n\n[blender-skills/.claude/skills/animation/SKILL.md]\n# Animation\nGame-ready motion with clean keyframes. Readable silhouettes in motion. Engine-compatible export.\n## When to Use\n- Character locomotion (walk, run, idle)\n- Combat animations\n- Mechanical/prop animation\n- Camera animation\n- Object animation with constraints\n## Workflow\n[code example]\n## Locomotion Cycles\n| Cycle | Key Poses | Frames (30fps) |\n|-------|-----------|----------------|\n| Walk | Contact, Down, Pass, Up × 2 | 24–32 |\n| Run | Contact, Drive, Flight, Recovery | 16–24 |\n| Idle | Breathe, weight shift, blink | 60–120 loop |\nNaming: `AN_[Char]_[Action]_[Variant]`\n## Animation Principles (Applied)\n1. **Timing** — Weight through spacing\n2. **Arcs** — Natural limb paths\n3. **Overlap** — Secondary motion offset\n4. **Anticipation** — Wind-up before action\n5. **Exaggeration** — Style-dependent (see style skills)\n## Mechanical Animation\n- Use constraints over bone deformation\n\n[blender-skills/.claude/skills/anime-style/SKILL.md]\n# Anime Style\nHard color breaks. Clean silhouettes. Cel shading. Anime proportion language.\n## When to Use\n- Anime / cel-shaded characters and props\n- Toon shader lookdev\n- Hard shadow graphic looks (not soft PBR)\n## Core Tenets\n1. **Flat tonal regions** — 2–4 value steps max per material\n2. **Hard shadow terminators** — Specular as graphic shapes\n3. **Line / silhouette clarity** — Optional freestyle or inverted hull\n4. **Proportion language** — Eyes, hair masses, simplified anatomy\n5. **Palette discipline** — Limited hues; accent sparingly\n## Shading Approach\n| Method | Use |\n|--------|-----|\n| Shader Toon / ColorRamp on diffuse | Fast Eevee/Cycles toon |\n| Emission + ramp | Graphic unlit regions |\n| Freestyle / grease pencil lines | Contours |\n| Solidify inverted hull | Thick outlines |\n## Modeling Notes\n- Simplify secondary forms; hair as masses\n\n[blender-skills/.claude/skills/apocalypse-worlds/SKILL.md]\n# Apocalypse / Dystopia Worlds\nCollapse language: scavenged materials, faded brands, improvised "
+      },
+      {
+        "repo": "cesartevisual-threejs-skills",
+        "guidance": "[cesartevisual-threejs-skills/skills/threejs-accessibility/SKILL.md]\n# Accessible 3D Experiences\nUse the project's installed versions and existing architecture. These instructions supplement the user's task; they do not authorize unrelated changes or external actions.\nIdentify what information and actions the 3D view communicates. Decorative scenes can be hidden from assistive technology; meaningful scenes need an accessible name/description and an equivalent way to obtain essential information.\nExpose meaningful actions as native HTML buttons, inputs, lists, and status text synchronized with the same application state. A canvas label alone does not make individual 3D objects accessible. For configurators, expose options and selected values outside the canvas; for charts, provide a table or textual summary.\n\n[cesartevisual-threejs-skills/skills/threejs-animation/SKILL.md]\n# Animation and Timelines\nUse the project's installed versions and existing architecture. These instructions supplement the user's task; they do not authorize unrelated changes or external actions.\nIdentify which system owns each animated property: imported clips, procedural motion, scroll timeline, controls, or physics. Blend or hand off explicitly when two systems would otherwise write the same transform.\nUse elapsed time or delta in seconds rather than frame counts. Clamp large visual deltas after a tab resumes; physics needs its own fixed-step policy. Use frame-independent damping such as 1 - exp(-lambda * delta), with reusable scratch values.\n\n[cesartevisual-threejs-skills/skills/threejs-assets/SKILL.md]\n# Asset Loading and Optimization\nUse the project's installed versions and existing architecture. These instructions supplement the user's task; they do not authorize unrelated changes or external actions.\nInventory format, dimensions, units, animation clips, material features, texture sizes, provenance, and transfer size. Prefer a web-ready glTF/GLB pipeline when conversion is acceptable. Preserve source files and semantic names needed by application logic.\nConfigure GLTFLoader with the decoders the asset actually requires. Match decoder/transcoder binaries to the installed libraries, resolve their URLs through the build's asset conventions, and detect KTX2 support against the active renderer. Do not assume a compressed file needs only a single network request.\n\n[cesartevisual-threejs-"
+      },
+      {
+        "repo": "claude-lowpoly",
+        "guidance": "[claude-lowpoly/.claude/skills/lowpoly-image/SKILL.md]\n# ローポリの絵を描く（決める → 組む → 描く → 見る → 直す）\nClaude は絵を直接は描けないが、**3D の場面を Python で組み立てて描かせる**ことはできる。描いた PNG を Read で見て直すので、\n「見て直す」回数が品質を決める。ツールの詳細（部品・設定の一覧）は claude-lowpoly の `README.md`。\nツールは claude-lowpoly の直下の `lowpoly.py`。このスキルを別のプロジェクトに写して使うときは、以下の `lowpoly.py`・`examples/`・`templates/` を\nclaude-lowpoly を置いた場所のパスに読み替える（例: `python ~/claude-lowpoly/lowpoly.py render ...`）。出力は今いるフォルダの `out/` に出る。\n使い分け: このスキルはローポリの単純な形でできる物を描き、同じ場面を **glb にも書き出せる**（下の「7. glb に書き出す」）。\n写真らしい絵・人物・顔・手・布・毛・細かい絵柄は作れないので、そういう物は画像生成 AI など別の手段を使う。\n同じ物の向き違いや、同じ世界の小物のセット（色と光がそろう）には強い。単体の小物の質感や、形を知らない物は画像生成 AI に負ける。\n## 0. 何の絵かを決める\n- 用途と大きさ: `python lowpoly.py sizes`。どこに・どの大きさで見られるか（ストアの一覧では小さく見える）\n- 既にある作品（ゲーム・アプリ）の絵なら、その画面やアートの資料を見て、色と雰囲気をそろえる。\n決まった色見本があるなら JSON（`{\"名前\": \"#rrggbb\", ...}`）にして `--palette colors.json` で色を名前で使う（`lowpoly.py colors --palette colors.json` で確かめる）\n- 題字・ボタン・UI が上に載るなら、その場所を空ける（`CAMERA[\"frame\"]`）"
+      },
+      {
+        "repo": "cloudai-threejs-skills",
+        "guidance": "[cloudai-threejs-skills/skills/threejs-animation/SKILL.md]\n# Three.js Animation\nTargets three.js r186. Examples use WebGLRenderer; the WebGPU and TSL section uses WebGPURenderer.\n## Quick Start\n[code example]\n## How the System Fits Together\n- **AnimationClip**: keyframe data — tracks of times and values, no playback state.\n- **AnimationMixer**: plays clips on one root object and all its descendants.\n- **AnimationAction**: playback control for one clip on one mixer.\nEach frame, `mixer.update(delta)` samples the active clips and writes the values into ordinary object properties. The system runs on the CPU and never touches the renderer, so it drives models the same way under either renderer.\n## AnimationClip and Keyframe Tracks\n[code example]\n\n[cloudai-threejs-skills/skills/threejs-asset-pipeline/SKILL.md]\n# Three.js Asset Pipeline\nTargets three.js r186. Examples use WebGLRenderer; the WebGPU and TSL section uses WebGPURenderer.\n## Quick Start\nCompress on the command line, then load the result. Run `inspect` before and after to see what the pass saved:\n[code example]\nDraco output needs a DRACOLoader attached; WebP textures decode in the browser:\n[code example]\n## Inspect and Validate\nNever guess where the bytes are. `inspect` prints an overview (generator, `extensionsUsed`, `extensionsRequired`) and one table each for scenes, meshes, materials, textures and animations, so a geometry-heavy file and a texture-heavy file are obvious at a glance.\n[code example]\n\n[cloudai-threejs-skills/skills/threejs-fundamentals/SKILL.md]\n# Three.js Fundamentals\nTargets three.js r186. Examples use WebGLRenderer; the WebGPU and TSL section uses WebGPURenderer.\n## Quick Start\n[code example]\nWithout a bundler, the browser loads three.js as ES modules through an import map; this is the map for the WebGLRenderer examples above:\n[code example]\nFor WebGPURenderer work, map all four keys — `three.tsl.js` imports `three/webgpu`, so the map fails without that entry:\n[code example]\n## Scene\n[code example]\n- `scene.background` also accepts a `CubeTexture`, or a `Texture` whose `mapping` is `THREE.EquirectangularReflectionMapping`; a plain unmapped texture is drawn as a flat screen-filling quad, not a skybox.\n\n[cloudai-threejs-skills/skills/threejs-geometry/SKILL.md]\n# Three.js Geometry\nTargets three.js r186. Examples use WebGLRenderer; the WebGPU and TSL section uses WebGPURenderer.\n## Quick"
+      },
+      {
+        "repo": "impertio-threejs-skills",
+        "guidance": "[impertio-threejs-skills/skills/source/threejs-agents/threejs-agents-model-optimizer/SKILL.md]\n# threejs-agents-model-optimizer\n## Quick Reference\n### Optimization Pipeline Overview\n[code example]\n### Target File Size Budgets\n| Platform | Max File Size | Max Polygons | Max Texture Size |\n|----------|--------------|--------------|------------------|\n| Mobile web | 2 MB | 50K triangles | 1024x1024 |\n| Desktop web | 5 MB | 200K triangles | 2048x2048 |\n| Desktop app | 20 MB | 500K triangles | 4096x4096 |\n| Hero asset (single) | 1 MB | 30K triangles | 1024x1024 |\n### Tool Selection\n| Tool | Best For | Install |\n|------|----------|---------|\n| `gltf-transform` | Full pipeline, scriptable, Node.js API | `npm i @gltf-transform/cli` |\n| `gltfpack` | Fast one-shot compression | `npm i -g gltfpack` |\n| Blender | Manual mesh editing, UV repacking | Blender 3.6+ |\n### Critical Warnings\n\n[impertio-threejs-skills/skills/source/threejs-agents/threejs-agents-scene-builder/SKILL.md]\n# threejs-agents-scene-builder\n## Purpose\nThis skill is an **orchestration guide** for building complete Three.js scenes. It provides decision trees that map use cases to the correct combination of lighting, materials, camera, controls, environment, and post-processing. ALWAYS consult this skill first when asked to create a 3D scene or visualization.\n---\n## Master Decision Tree: Use Case to Scene Recipe\n### Step 1: Identify the Use Case\n| Use Case | Go To |\n|----------|-------|\n| Product viewer / configurator | Recipe A |\n| Architectural walkthrough | Recipe B |\n| Game level / interactive 3D | Recipe C |\n| Data visualization / chart | Recipe D |\n| Portfolio / hero section | Recipe E |\n| CAD / BIM / IFC viewer | Recipe F |\n| AR / XR experience | Recipe G |\n### Step 2: Choose R3F vs Imperative\n| Condition | Decision |\n|-----------|----------|\n\n[impertio-threejs-skills/skills/source/threejs-core/threejs-core-math/SKILL.md]\n# threejs-core-math\n## Quick Reference\n### Coordinate System\nThree.js uses a **right-handed** coordinate system with **Y-up**:\n| Axis | Direction | Notes |\n|------|-----------|-------|\n| **X** | Right | Positive toward screen right |\n| **Y** | Up | Positive toward ceiling |\n| **Z** | Toward viewer | Positive out of the screen |\n**Import conversion rules:**\n| Source | Convention | Conversion |\n|--------|-----------|------------|\n| Blender | Z-up | glTF exporter converts automaticall"
+      },
+      {
+        "repo": "lemo-opuscar",
+        "guidance": "[lemo-opuscar/plugin/skills/lemo-opuscar/SKILL.md]\n# Lemo-Opuscar\nThe styles, guides and tools live in the Lemo-Opuscar library (github.com/lemomo-ai/lemo-opuscar). This skill fetches it and hands you over to it.\n1. **Get the library.** Run `sh \"<skill base directory>/scripts/setup.sh\"`. It clones or updates the library (default `~/lemo-opuscar`; a clone the user is standing in is used as it is), lists any missing system tools (Node, ffmpeg, Python) and prints `LIB=<path>` on its last line.\n\n[lemo-opuscar/tools/directory/SKILL.md]\n# Lemo-Opuscar\nThe styles, guides and tools ship with this plugin, in `library/` next to this file. Nothing is downloaded to tell you what to do.\n1. **Get the library ready.** Run `sh \"<skill base directory>/scripts/setup.sh\"`. It copies the bundled library to its working folder (default `~/.lemo-opuscar`, so installed packages survive plugin updates), lists any missing system tools (Node, ffmpeg, Python) and prints `LIB=<path>` on its last line."
+      }
+    ],
+    "collections": [
+      {
+        "repo": "agentic-awesome-skills",
+        "guidance": "[agentic-awesome-skills/plugins/aasb-aas-ai-product-evaluation-ops/skills/kpi-dashboard-design/SKILL.md]\n# KPI Dashboard Design\nComprehensive patterns for designing effective Key Performance Indicator (KPI) dashboards that drive business decisions.\n## Do not use this skill when\n- The task is unrelated to kpi dashboard design\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply relevant best practices and validate outcomes.\n- Provide actionable steps and verification.\n\n[agentic-awesome-skills/plugins/aasb-aas-api-platform-builder/skills/api-design-principles/SKILL.md]\n# API Design Principles\nMaster REST and GraphQL API design principles to build intuitive, scalable, and maintainable APIs that delight developers and stand the test of time.\n## Use this skill when\n- Designing new REST or GraphQL APIs\n- Refactoring existing APIs for better usability\n- Establishing API design standards for your team\n- Reviewing API specifications before implementation\n- Migrating between API paradigms (REST to GraphQL, etc.)\n\n[agentic-awesome-skills/plugins/aasb-aas-api-platform-builder/skills/database-design/SKILL.md]\n# Database Design\n> **Learn to THINK, not copy SQL patterns.**\n## 🎯 Selective Reading Rule\n**Read ONLY files relevant to the request!** Check the content map, find what you need.\n| File | Description | When to Read |\n|------|-------------|--------------|\n| `database-selection.md` | PostgreSQL vs Neon vs Turso vs SQLite | Choosing database |\n| `orm-selection.md` | Drizzle vs Prisma vs Kysely | Choosing ORM |\n\n[agentic-awesome-skills/plugins/aasb-aas-data-analytics/skills/data-storytelling/SKILL.md]\n# Data Storytelling\nTransform raw data into compelling narratives that drive decisions and inspire action.\n## Do not use this skill when\n- The task is unrelated to data storytelling\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply relevant best practices and validate outcomes.\n- Provide actionable steps and verification.\n\n[agentic-awesome-skills/plugins/aasb-aas-data-analytics/skills/kpi-dashboard-design/SKILL.md]\n# KPI Dashboard Design\nComprehensive patterns for designing effective Key Performance Indicator (KPI) dashboards that drive business decisions.\n## Do not use this skill when\n- The task is unrelated to kp"
+      },
+      {
+        "repo": "antigravity-skills",
+        "guidance": "[antigravity-skills/skills/api-design-principles/SKILL.md]\n# API Design Principles\nMaster REST and GraphQL API design principles to build intuitive, scalable, and maintainable APIs that delight developers and stand the test of time.\n## Use this skill when\n- Designing new REST or GraphQL APIs\n- Refactoring existing APIs for better usability\n- Establishing API design standards for your team\n- Reviewing API specifications before implementation\n- Migrating between API paradigms (REST to GraphQL, etc.)\n\n[antigravity-skills/skills/data-storytelling/SKILL.md]\n# Data Storytelling\nTransform raw data into compelling narratives that drive decisions and inspire action.\n## Do not use this skill when\n- The task is unrelated to data storytelling\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply relevant best practices and validate outcomes.\n- Provide actionable steps and verification.\n## Use this skill when\n\n[antigravity-skills/skills/deployment-pipeline-design/SKILL.md]\n# Deployment Pipeline Design\nArchitecture patterns for multi-stage CI/CD pipelines with approval gates and deployment strategies.\n## Do not use this skill when\n- The task is unrelated to deployment pipeline design\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply relevant best practices and validate outcomes.\n- Provide actionable steps and verification.\n## Purpose\n\n[antigravity-skills/skills/event-store-design/SKILL.md]\n# Event Store Design\nComprehensive guide to designing event stores for event-sourced applications.\n## Do not use this skill when\n- The task is unrelated to event store design\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply relevant best practices and validate outcomes.\n- Provide actionable steps and verification.\n## Use this skill when\n\n[antigravity-skills/skills/kpi-dashboard-design/SKILL.md]\n# KPI Dashboard Design\nComprehensive patterns for designing effective Key Performance Indicator (KPI) dashboards that drive business decisions.\n## Do not use this skill when\n- The task is unrelated to kpi dashboard design\n- You need a different domain or tool outside this scope\n## Instructions\n- Clarify goals, constraints, and required inputs.\n- Apply releva"
+      }
+    ]
+  }
+}

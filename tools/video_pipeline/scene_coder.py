@@ -13,6 +13,7 @@ import re
 from typing import Any, Dict, List
 
 from tools.video_pipeline.script_generator import VideoStoryboard
+from tools.video_pipeline.skill_loader import get_animation_skill_context
 
 logger = logging.getLogger("probit.video.scene_coder")
 
@@ -78,9 +79,13 @@ def generate_scene_renderers(
             for s in storyboard.scenes
         ]
 
+        skill_context = get_animation_skill_context(style)
+        skill_block = f"\n{skill_context}\n" if skill_context else ""
+
         prompt = f"""You are an elite 2D motion-graphics & procedural Canvas 2D artist (like the creators of viral Claude/Gemini coded animation reels).
 Write custom, expressive, FULL-SCREEN HTML5 Canvas 2D JavaScript animation code for each of the {num_scenes} scenes of this vertical 1080x1920 video.
-
+Apply Disney's 12 animation principles (anticipation, squash/stretch, follow-through, spring easing), smooth continuous camera motion (never static slides), and expressive character acting from the active skills below.
+{skill_block}
 ART STYLE TODAY:
 - Style Name: {style['name']} ({style['category']})
 - Art Direction: {style['art_direction']}
