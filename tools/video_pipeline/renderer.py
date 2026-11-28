@@ -811,7 +811,7 @@ def _build_scene_harness_js() -> str:
     HELPERS.drawStyleBackdrop(ctx, W, H, t, style);
     HELPERS.drawParticles(ctx, W, H, t, style.accent, scene.role === 'hook' ? 'dot' : 'star', 16);
 
-    if (scene.role === 'hook') {
+    if (scene.role === 'hook' || scene.role === 'intro') {
       // Human holding glowing smartphone talking with a friendly AI orb + floating question & heart bubbles
       HELPERS.drawHuman(ctx, {
         x: 320, y: 1330, scale: 1.25, facing: 1, mood: 'curious', pose: 'phone',
@@ -830,7 +830,7 @@ def _build_scene_harness_js() -> str:
       ctx.setLineDash([]);
       HELPERS.drawBubble(ctx, 560, 680, 56, '#FFFFFF', '?', t);
       HELPERS.drawBubble(ctx, 790, 610, 50, style.accent, 'dots', t + 1.2);
-    } else if (scene.role === 'study_setup') {
+    } else if (scene.role === 'study_setup' || scene.role === 'what_happened') {
       // Researchers welcome a line of participants into the study; clock shows the study duration
       HELPERS.drawHuman(ctx, {
         x: 230, y: 1340, scale: 1.2, facing: 1, mood: 'confident', pose: 'point_up',

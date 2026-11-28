@@ -1,15 +1,11 @@
 """60-Second Storyboard & Script Generator for Probit Daily Research Videos.
 
-Story structure (5 scenes):
-1. Hook          - A sharp question built on a clear, relatable real-world example
-                   ("What happens when...? Why did that happen?").
-2. Study Setup   - "To find the answer, <researchers> ran a study..." - who did it, how many
-                   people took part, how many studies/experiments, and how long it lasted
-                   (only facts present in the paper data; nothing invented).
-3. Findings      - "And they found out..." in plain English.
-4. Confirmation  - Other confirmation / backing evidence (meta-analysis, repeated studies,
-                   peer review) - only if it really exists in the paper data.
-5. Outro         - "Follow for more videos like this."
+Simple-English Story Structure (5 scenes):
+1. Intro         - Simple-English intro of the paper + who did it + when (publication year).
+2. What Happened - What happened in the paper/study (only facts present in the paper data).
+3. What Was Found- What was proved / found in simple, everyday English.
+4. Takeaway      - One short, practical takeaway in simple English.
+5. End           - "Follow for more videos like this."
 """
 
 import json
@@ -28,7 +24,7 @@ SCRIPT_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
 
 class StoryScene(BaseModel):
     sceneNumber: int
-    role: str = Field(..., description="hook | study_setup | findings | confirmation | outro")
+    role: str = Field(..., description="intro | what_happened | findings | takeaway | outro")
     headline: str = Field(..., description="Short 3-5 word visual cue/chapter title")
     visualCue: str = Field(default="human_chat")
     visualAction: str = Field(
@@ -36,7 +32,7 @@ class StoryScene(BaseModel):
         description="Visual direction for the animated human figures, poses, props and environment",
     )
     statCallout: str = Field(default="", description="Optional short 2-3 word visual stamp")
-    narration: str = Field(..., description="Spoken voiceover line for this scene")
+    narration: str = Field(..., description="Spoken voiceover line in simple English")
 
 
 class VideoStoryboard(BaseModel):
@@ -70,7 +66,7 @@ def _extract_citation(concept: Dict[str, Any]) -> str:
 
 
 def _research_facts(concept: Dict[str, Any]) -> Dict[str, str]:
-    """Collect who/where/when facts about the study from the concept's source metadata."""
+    """Extract who did the study, publication year, and journal from the concept's source metadata."""
     src = _primary_source(concept)
     authors = [a for a in (src.get("authors") or []) if isinstance(a, str) and a.strip()]
     authors = [a for a in authors if a.strip().lower() not in ("author", "lead researcher", "unknown")]
@@ -82,11 +78,20 @@ def _research_facts(concept: Dict[str, Any]) -> Dict[str, str]:
         researchers = authors[0]
     else:
         researchers = "a team of researchers"
+
+    year = str(src.get("publicationYear") or "").strip()
+    if not year:
+        # Fallback: extract a 4-digit year (1950-2029) from title/summary/citation if present
+        blob = f"{src.get('title', '')} {concept.get('summary', '')}"
+        m = re.search(r"\b(19[5-9]\d|20[0-2]\d)\b", blob)
+        if m:
+            year = m.group(1)
+
     return {
         "researchers": researchers,
         "authors": ", ".join(authors) or "Not specified",
         "journal": str(src.get("journal") or "").strip(),
-        "year": str(src.get("publicationYear") or "").strip(),
+        "year": year,
     }
 
 
@@ -107,75 +112,62 @@ def _build_fallback_storyboard(
     style: Dict[str, Any],
     day_number: int,
 ) -> VideoStoryboard:
-    """Deterministic, fact-only storyboard used in dry-run or if the AI response is unavailable."""
-    title = concept.get("title") or "Why Small Brand Details Drive Big Decisions"
+    """Deterministic, simple-English fallback storyboard."""
+    title = concept.get("title") or "How Simple Brand Choices Shape Decisions"
     summary = (concept.get("summary") or "").strip()
-    takeaway = (concept.get("takeaway") or "").strip()
+    takeaway = (concept.get("takeaway") or "Use clear, honest, research-backed ideas in your marketing.").strip()
     evidence = (concept.get("evidenceSummary") or "").strip()
     citation = _extract_citation(concept)
     facts = _research_facts(concept)
 
     sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", summary) if s.strip()]
     findings_line = " ".join(sentences[:2]) if sentences else title
-    evidence_first = re.split(r"(?<=[.!?])\s+", evidence)[0] if evidence else ""
-
-    hook_line = (
-        f"You've seen it happen a hundred times—but why does it happen? "
-        f"{title.rstrip('.!?')}—what's really going on?"
+    what_happened_line = (
+        re.split(r"(?<=[.!?])\s+", evidence)[0]
+        if evidence
+        else "They tested real consumer reactions to see what actually changed behavior."
     )
 
-    where = ""
-    if facts["journal"]:
-        where = f" Their work was published in the {facts['journal']}"
-        where += f" in {facts['year']}." if facts["year"] else "."
-    setup_line = f"To find the answer, {facts['researchers']} ran a study.{where} {evidence_first}".strip()
-
-    evidence_level = str(concept.get("evidenceLevel") or "").lower()
-    if evidence_level == "meta_analysis":
-        confirm_line = "And this wasn't a one-off result—it pooled findings from many earlier studies."
-    elif facts["journal"]:
-        confirm_line = f"It passed peer review at the {facts['journal']} before it was published."
-    else:
-        confirm_line = "It passed expert peer review before it was published."
-    if takeaway:
-        confirm_line += f" So here's the lesson: {_clip(takeaway, 180)}"
+    year_phrase = f"In {facts['year']}, " if facts["year"] else ""
+    journal_phrase = f" Published in the {facts['journal']}." if facts["journal"] else ""
+    intro_line = f"{year_phrase}{facts['researchers']} published a study on {title.rstrip('.!?').lower()}.{journal_phrase}"
 
     scenes = [
         StoryScene(
             sceneNumber=1,
-            role="hook",
-            headline="What Really Happens?",
+            role="intro",
+            headline=title[:44],
             visualCue="human_chat",
-            visualAction="A curious person reacts to an everyday moment on their phone; glowing question marks rise around their head as they tilt it, puzzled.",
-            statCallout=f"Day {day_number}/31",
-            narration=hook_line,
+            visualAction="A friendly presenter holds up a glowing research paper while expressive characters look on curiously.",
+            statCallout=facts["year"] or f"Day {day_number}/31",
+            narration=_clip(intro_line, 240),
         ),
         StoryScene(
             sceneNumber=2,
-            role="study_setup",
-            headline="The Researchers Step In",
+            role="what_happened",
+            headline="What Happened in the Study",
             visualCue="experiment_lab",
-            visualAction="Two researchers with clipboards welcome a line of participants walking into a study room while a ticking clock and calendar float overhead.",
-            statCallout=(facts["year"] or "The Study"),
-            narration=_clip(setup_line, 320),
+            visualAction="Researchers welcome participants into a study room and observe their reactions while a clock ticks overhead.",
+            statCallout="The Study",
+            narration=_clip(f"Here is what happened in the study. {what_happened_line}", 280),
         ),
         StoryScene(
             sceneNumber=3,
             role="findings",
-            headline="What They Found",
+            headline="What They Proved",
             visualCue="experiment_lab",
-            visualAction="Split-screen of two people: one unconvinced and turning away, the other leaning in and smiling as a meter rises beside them.",
-            statCallout="The Result",
-            narration=f"And they found out this: {_clip(findings_line, 260)}",
+            visualAction="Split-screen of two everyday people: one turns away unconvinced while the other leans in smiling as a meter rises.",
+            statCallout="What Was Found",
+            narration=_clip(f"Here is what they proved. {findings_line}", 280),
         ),
         StoryScene(
             sceneNumber=4,
-            role="confirmation",
-            headline="Backed by Evidence",
+            role="takeaway",
+            headline="Simple Takeaway",
             visualCue="lightbulb_action",
-            visualAction="A confident presenter points up at a glowing golden lightbulb as approval stamps and checkmarks pop in around a stack of papers.",
-            statCallout=str(concept.get("evidenceLevel") or "Peer-Reviewed").replace("_", " ").title(),
-            narration=confirm_line,
+            visualAction="A confident creator points up to a glowing golden lightbulb as happy customers nod in agreement.",
+            statCallout="Takeaway",
+            narration=_clip(f"The simple takeaway: {takeaway}", 200),
         ),
         StoryScene(
             sceneNumber=5,
@@ -197,8 +189,8 @@ def _build_fallback_storyboard(
         citation=citation,
         youtubeTitle=f"{title[:70]} #Shorts",
         captionDescription=(
-            f"{title}\n\nResearch by {facts['authors']}"
-            f"{' (' + facts['journal'] + (', ' + facts['year'] if facts['year'] else '') + ')' if facts['journal'] else ''}.\n"
+            f"{title}\n\nBy {facts['authors']}"
+            f"{' (' + facts['year'] + ')' if facts['year'] else ''}.\n"
             f"Source: {citation}\nDay {day_number}/31 • {style['name']} Animation Style"
         ),
         hashtags=["#MarketingScience", "#ConsumerPsychology", "#Shorts", "#Reels", "#Probit"],
@@ -212,7 +204,7 @@ def generate_storyboard(
     day_number: int,
     dry_run: bool = False,
 ) -> VideoStoryboard:
-    """Generate the 5-scene storyboard with Gemini (deterministic fallback in dry-run / on failure)."""
+    """Generate the 5-scene simple-English storyboard with Gemini (fallback in dry-run / on failure)."""
     if dry_run:
         logger.info("[Dry-Run] Generating deterministic storyboard without Gemini API call.")
         return _build_fallback_storyboard(concept, style, day_number)
@@ -230,48 +222,38 @@ def generate_storyboard(
         if concept.get(k)
     }
 
-    prompt = f"""You are a viral short-form video scriptwriter for Probit (60-second research stories).
-Turn this peer-reviewed marketing paper into a tight, punchy 5-scene vertical video script
-(total spoken word count: 120-150 words, about 50-58 seconds).
+    prompt = f"""You are a short-form video scriptwriter for Probit.
+Write a crystal-clear, SIMPLE ENGLISH 5-scene vertical video script (110-140 words total, ~45-55 seconds) explaining this research paper so anyone can understand it effortlessly.
 
 PAPER DATA (the ONLY facts you may use):
 - Title: {concept.get('title')}
 - Researchers / authors: {facts['authors']}
+- Published Year: {facts['year'] or 'Not specified'}
 - Journal: {facts['journal'] or 'Not specified'}
-- Year: {facts['year'] or 'Not specified'}
 - Summary: {concept.get('summary')}
-- Evidence (study design, participants, number of studies, duration): {concept.get('evidenceSummary')}
+- Study Details / Evidence: {concept.get('evidenceSummary')}
 - Takeaway: {concept.get('takeaway')}
 - Other fields: {json.dumps(extra_fields, default=str)[:1500]}
 - Animation style today: Day {day_number}/31 - {style['name']} ({style['category']})
 
-MANDATORY STRUCTURE:
-1. Scene 1 (role="hook"): Open IMMEDIATELY with a sharp question built on a clear-cut, relatable example
-   from everyday life, pop culture, or a well-known current brand moment - e.g. "What happens when...?",
-   "Why did...?". Make the viewer need the answer. No channel intro, no greetings.
-2. Scene 2 (role="study_setup"): Start with "To find the answer," then name the researchers
-   (use "<first author> and colleagues" for 3+ authors) and describe the research: how many people took part,
-   how many studies/experiments, and how long it lasted.
-   STRICT: only state numbers that appear in the PAPER DATA. If participants, study count or duration are
-   not given, skip that detail naturally - never guess or invent.
-3. Scene 3 (role="findings"): Start with "And they found out" and explain the result in simple, vivid English.
-4. Scene 4 (role="confirmation"): Give other confirmation/backing ONLY if it is in the PAPER DATA
-   (meta-analysis, several converging studies, replication across contexts, peer review in the named journal).
-   Never invent other studies, researchers or statistics. End with one short line on why it matters today.
+MANDATORY FORMAT (SIMPLE, EVERYDAY ENGLISH — NO ACADEMIC JARGON):
+1. Scene 1 (role="intro"): Introduce the paper simply, say WHO did it (use "<first author> and colleagues" for 3+ authors, or "a team of researchers" if names are not given), and WHEN it was published (mention the year if given).
+2. Scene 2 (role="what_happened"): Explain clearly WHAT HAPPENED in the paper/study — what the researchers tested or observed (include participant count, study count, or duration ONLY if present in PAPER DATA; never invent numbers).
+3. Scene 3 (role="findings"): Explain clearly WHAT WAS PROVED / FOUND in plain, everyday English.
+4. Scene 4 (role="takeaway"): Give one short, practical simple-English takeaway anyone can remember.
 5. Scene 5 (role="outro"): Narration MUST be exactly: "{STANDARD_OUTRO}"
-6. For EVERY scene write a vivid `visualAction` (1-2 sentences) telling an animator what animated human figures
-   (poses, expressions, gestures, props, setting, motion) act out while the voiceover plays. Never text cards.
+6. For EVERY scene write a vivid `visualAction` (1-2 sentences) describing what animated human figures (poses, expressions, props, setting, motion) act out on screen while the voiceover plays. Never text cards.
 
 Return ONLY valid JSON:
 {{
-  "youtubeTitle": "Catchy question-style title under 75 chars ending with #Shorts",
-  "captionDescription": "2-3 sentence social caption naming the researchers and the source",
+  "youtubeTitle": "Clear, catchy title under 75 chars ending with #Shorts",
+  "captionDescription": "2-3 simple sentences naming the researchers, year, and source",
   "hashtags": ["#MarketingScience", "#ConsumerPsychology", "#Shorts", "#Reels", "#Probit"],
   "scenes": [
-    {{"sceneNumber": 1, "role": "hook", "headline": "...", "visualCue": "human_chat", "visualAction": "...", "statCallout": "Day {day_number}/31", "narration": "..."}},
-    {{"sceneNumber": 2, "role": "study_setup", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "...", "narration": "To find the answer, ..."}},
-    {{"sceneNumber": 3, "role": "findings", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "...", "narration": "And they found out ..."}},
-    {{"sceneNumber": 4, "role": "confirmation", "headline": "...", "visualCue": "lightbulb_action", "visualAction": "...", "statCallout": "...", "narration": "..."}},
+    {{"sceneNumber": 1, "role": "intro", "headline": "...", "visualCue": "human_chat", "visualAction": "...", "statCallout": "{facts['year'] or f'Day {day_number}/31'}", "narration": "..."}},
+    {{"sceneNumber": 2, "role": "what_happened", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "The Study", "narration": "..."}},
+    {{"sceneNumber": 3, "role": "findings", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "What Was Found", "narration": "..."}},
+    {{"sceneNumber": 4, "role": "takeaway", "headline": "...", "visualCue": "lightbulb_action", "visualAction": "...", "statCallout": "Takeaway", "narration": "..."}},
     {{"sceneNumber": 5, "role": "outro", "headline": "Follow for Day {day_number + 1 if day_number < 31 else 1}", "visualCue": "outro_wave", "visualAction": "...", "statCallout": "{style['name']}", "narration": "{STANDARD_OUTRO}"}}
   ]
 }}"""
@@ -292,16 +274,16 @@ Return ONLY valid JSON:
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
-                    temperature=0.6,
+                    temperature=0.55,
                 ),
             )
             raw = json.loads(response.text)
             scenes = [StoryScene(**s) for s in raw["scenes"]]
-            expected_roles = ["hook", "study_setup", "findings", "confirmation", "outro"]
+            expected_roles = ["intro", "what_happened", "findings", "takeaway", "outro"]
             if [s.role for s in scenes] != expected_roles:
                 raise ValueError(f"Unexpected scene roles: {[s.role for s in scenes]}")
             scenes[-1].narration = STANDARD_OUTRO
-            logger.info(f"Generated storyboard with {model_id}.")
+            logger.info(f"Generated simple-English storyboard with {model_id}.")
             return VideoStoryboard(
                 conceptId=concept.get("id", "unknown"),
                 title=concept.get("title", "Marketing Research"),
