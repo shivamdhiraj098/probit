@@ -1,16 +1,16 @@
-"""AI-Coded Full-Screen Canvas Scene Generator for Probit 60-Second Videos.
+"""Beat-Synced AI-Coded Full-Screen Animation Generator (Canvas 2D + Three.js 3D).
 
-Uses Gemini to write custom JavaScript HTML5 Canvas 2D animation code for each scene
-of the storyboard—featuring animated human figures, expressive poses, props, lighting,
-camera movement, and art-style environments—while providing a rich procedural helper
-library and rock-solid animated character fallbacks so zero frames ever break.
+Receives 12-16 rapid visual beats WITH exact millisecond durations and resolved
+`popCues` timestamps (from edge-tts WordBoundary events) so Gemini codes literal,
+word-synced visual animations where characters, symbols, crosses, and props pop in
+at the exact millisecond the narrator speaks each keyword.
 """
 
 import json
 import logging
 import os
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from tools.video_pipeline.script_generator import VideoStoryboard
 from tools.video_pipeline.skill_loader import get_animation_skill_context
@@ -26,13 +26,11 @@ def _strip_code_fences(code: str) -> str:
 
 
 def _is_safe_js_body(code: str) -> bool:
-    """Basic sanity check that generated JS body is non-empty and balanced enough to wrap."""
-    if not code or len(code) < 40:
+    if not code or len(code) < 35:
         return False
     forbidden = ["fetch(", "XMLHttpRequest", "window.location", "document.cookie", "eval("]
     if any(tok in code for tok in forbidden):
         return False
-    # Check rough brace balance
     if code.count("{") != code.count("}"):
         return False
     if code.count("(") != code.count(")"):
@@ -44,21 +42,17 @@ def generate_scene_renderers(
     storyboard: VideoStoryboard,
     style: Dict[str, Any],
     dry_run: bool = False,
+    beat_timings: Optional[List[Dict[str, Any]]] = None,
 ) -> List[str]:
-    """Return a list of JavaScript function bodies (one per scene) with signature:
-    (ctx, W, H, t, progress, style, helpers) => { ... }
-
-    Empty strings tell the HTML5 harness to invoke the built-in rich character animator
-    for that scene's role.
-    """
+    """Generate one JS function body per beat with exact word-synced `cues` timings."""
     num_scenes = len(storyboard.scenes)
     if dry_run:
-        logger.info("[Dry-Run] Using built-in rich procedural character scenes (no Gemini code-gen call).")
+        logger.info("[Dry-Run] Using built-in beat-synced procedural character scenes (no Gemini call).")
         return [""] * num_scenes
 
     api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if not api_key:
-        logger.warning("GEMINI_API_KEY not found; using built-in rich character scenes.")
+        logger.warning("GEMINI_API_KEY not found; using built-in beat-synced character scenes.")
         return [""] * num_scenes
 
     try:
@@ -67,59 +61,52 @@ def generate_scene_renderers(
 
         client = genai.Client(api_key=api_key)
 
-        scenes_spec = [
-            {
+        scenes_spec = []
+        for i, s in enumerate(storyboard.scenes):
+            bt = beat_timings[i] if (beat_timings and i < len(beat_timings)) else {}
+            scenes_spec.append({
                 "sceneNumber": s.sceneNumber,
                 "role": s.role,
-                "headline": s.headline,
+                "topStamp": s.topStamp,
                 "visualCue": s.visualCue,
                 "visualAction": s.visualAction,
                 "narration": s.narration,
-            }
-            for s in storyboard.scenes
-        ]
+                "durationSec": round(float(bt.get("duration", 3.5)), 2),
+                "timedCues": bt.get("cues", []),
+            })
 
         is_threejs = style.get("engine") == "threejs"
         skill_context = get_animation_skill_context(style)
         skill_block = f"\n{skill_context}\n" if skill_context else ""
 
         if is_threejs:
-            engine_spec = """RENDERING ENGINE: THREE.JS WEBGL 3D (THREE r128 + GSAP available globally)
-AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
-- `THREE`: global Three.js library
-- `scene`: a clean THREE.Scene() ready for your 3D meshes & lights (reset automatically between scenes)
-- `camera`: THREE.PerspectiveCamera(45, 1080/1920, 0.1, 100) — animate camera.position & camera.lookAt(...)
-- `renderer`: THREE.WebGLRenderer (1080x1920)
-- `t`: local elapsed seconds in this scene (0.0 -> duration)
-- `progress`: normalized 0.0 -> 1.0 across this scene
-- `style`: object with `.slug, .bg, .surface, .primary, .secondary, .accent, .text`
-- `helpers`: `helpers.buildThreeHuman(THREE, { x, y, z, scale, rotY, pose, mood, color, accent, t, slug })` returns an articulated 3D human character Group; `helpers.setupThreeLights(THREE, scene, style, t)` sets up studio directional + rim lighting.
-Build expressive 3D environments (low-poly islands, cutaway rooms, voxel blocks, floating 3D props, pedestals, glowing orbs, smooth camera orbits) matching the style's art direction. Remember: renderer.render(scene, camera) is called automatically after your function!"""
+            engine_spec = """RENDERING ENGINE: THREE.JS WEBGL 3D (THREE r128 + GSAP available)
+ARGUMENTS IN EVERY BEAT FUNCTION BODY:
+- `THREE`, `scene` (fresh THREE.Scene), `camera`, `renderer`, `t` (local sec), `progress` (0..1), `style`, `helpers`, `cues`
+- `cues` is an array of `{ triggerWord, label, sfx, triggerTime, active, age }` (where `active = t >= triggerTime`, `age = Math.max(0, t - triggerTime)`).
+- `helpers.setupThreeLights(THREE, scene, style, t)`
+- `helpers.buildThreeHuman(THREE, { x, y, z, scale, rotY, pose, color, accent, t, slug })`
+Pop 3D meshes/characters/symbols in using `helpers.springPop(cue.age)` at the exact `cue.active` moment!"""
         else:
-            engine_spec = """RENDERING ENGINE: HTML5 CANVAS 2D (GSAP 3.12 available globally)
-AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
-- `ctx`: CanvasRenderingContext2D (1080 x 1920)
-- `W`: 1080, `H`: 1920
-- `t`: local elapsed seconds in this scene (0.0 -> duration)
-- `progress`: normalized 0.0 -> 1.0 progress across this scene
-- `style`: object with `.slug, .bg, .surface, .primary, .secondary, .accent, .text`
-- `helpers`: rich art-style toolkit you SHOULD combine with your own custom Canvas artwork:
-  - `helpers.drawStyleBackdrop(ctx, W, H, t, style)` -> draws authentic procedural art-style background, textures, folk/architectural borders, sky, hills/horizon. ALWAYS call this first!
-  - `helpers.drawHuman(ctx, { x, y, scale, facing, mood, pose, outfitColor, accentColor, t, style, prop })`
-      * `x, y`: foot/ground position (e.g. x=540, y=1340; keep characters above y=1400 so lower-third subtitles stay clear!)
-      * `scale`: 0.7 to 1.6, `facing`: 1 (right) or -1 (left)
-      * `mood`: 'happy' | 'curious' | 'amazed' | 'skeptical' | 'confident'
-      * `pose`: 'idle' | 'walk' | 'wave' | 'point_up' | 'phone' | 'think' | 'celebrate'
-      * `prop`: 'none' | 'phone' | 'coffee' | 'bag' | 'megaphone' | 'heart' | 'laptop'
-  - `helpers.drawBubble(ctx, x, y, r, color, symbol, t)`
-  - `helpers.drawStorefront(ctx, x, y, scale, style, t)`
-  - `helpers.drawBotOrb(ctx, x, y, r, style, t, friendly)`
-  - `helpers.drawTrustMeter(ctx, x, y, w, h, ratio, style, label)`
-  - `helpers.drawParticles(ctx, W, H, t, color, shape, count)`"""
+            engine_spec = """RENDERING ENGINE: HTML5 CANVAS 2D (GSAP 3.12 available)
+ARGUMENTS IN EVERY BEAT FUNCTION BODY:
+- `ctx` (1080x1920), `W` (1080), `H` (1920), `t` (local sec), `progress` (0..1), `style`, `helpers`, `cues`
+- `cues` is an array of `{ triggerWord, label, sfx, triggerTime, active, age }` (where `active = t >= triggerTime`, `age = Math.max(0, t - triggerTime)`).
+- `helpers.drawStyleBackdrop(ctx, W, H, t, style)` -> ALWAYS call first!
+- `helpers.springPop(age)` -> crisp elastic bounce scale (0 -> 1.18 -> 1.0 over 0.25s)
+- `helpers.drawHuman(ctx, { x, y, scale, facing, mood, pose, outfitColor, accentColor, t, style, prop })`
+- `helpers.drawCrowd(ctx, count, y, style, t, cues)` -> draws `count` differently dressed humans in a row & pops each cue symbol/cross/check above their heads one by one right on `cue.triggerTime`!
+- `helpers.drawCuePop(ctx, x, y, cue, t, style)` -> springs a crisp icon/symbol/cross/check badge at `(x, y)` ONLY when `cue.active` is true!
+- `helpers.drawCrossMark(ctx, x, y, size, age)` -> bold animated red X stamp
+- `helpers.drawCheckMark(ctx, x, y, size, age)` -> bold animated green checkmark stamp
+- `helpers.drawBubble(ctx, x, y, r, color, symbol, t)`
+- `helpers.drawStorefront(ctx, x, y, scale, style, t)`
+- `helpers.drawBotOrb(ctx, x, y, r, style, t, friendly)`
+- `helpers.drawTrustMeter(ctx, x, y, w, h, ratio, style, label)`
+- `helpers.drawParticles(ctx, W, H, t, color, shape, count)`"""
 
-        prompt = f"""You are an elite 2D/3D motion-graphics & procedural artist (like the creators of viral Claude/Gemini coded animation reels).
-Write custom, expressive, FULL-SCREEN JavaScript animation code for each of the {num_scenes} scenes of this vertical 1080x1920 video.
-Apply Disney's 12 animation principles (anticipation, squash/stretch, follow-through, spring easing), smooth continuous camera motion (never static slides), and expressive character acting from the active skills below.
+        prompt = f"""You are an elite viral animated-explainer coder.
+Write custom, LITERAL, WORD-SYNCED full-screen animation code for each of the {num_scenes} rapid visual beats (2-4 seconds each).
 {skill_block}
 ART STYLE TODAY:
 - Style Name: {style['name']} ({style['category']})
@@ -127,21 +114,22 @@ ART STYLE TODAY:
 - Art Direction: {style['art_direction']}
 - Palette: bg={style['bg']}, surface={style['surface']}, primary={style['primary']}, secondary={style['secondary']}, accent={style['accent']}, text={style['text']}
 
-SCENES TO ANIMATE:
+BEATS WITH EXACT WORD-BOUNDARY CUE TIMESTAMPS:
 {json.dumps(scenes_spec, indent=2)}
 
 {engine_spec}
 
-STRICT VISUAL RULES:
-1. NEVER draw big text paragraphs or text cards! Subtitles are overlaid separately in the lower third.
-2. EVERY scene MUST include animated human figure(s) acting out the scene's `visualAction` + custom environment details and smooth continuous camera motion.
-3. Keep code pure synchronous JavaScript (no external images/textures, no async, no DOM access).
+CRITICAL LITERAL-SYNC RULES:
+1. Each beat MUST visually act out the EXACT words in `narration` & `visualAction` — NEVER generic filler!
+2. Whenever `cues` has items, use `if (cues[k] && cues[k].active)` + `helpers.springPop(cues[k].age)` or `helpers.drawCuePop(...)` / `helpers.drawCrowd(...)` so symbols, characters, crosses (`✕`), or checkmarks (`✓`) pop in at the EXACT millisecond the narrator says `triggerWord`!
+3. Keep main character artwork inside y=340..1360 (top 0..320 is reserved for the bold topStamp banner, bottom 1420..1920 is reserved for synced subtitles).
+4. Pure synchronous JavaScript (no external images, no async, no DOM). Keep each beat's function concise (15-45 lines) so all {num_scenes} beats fit cleanly in valid JSON!
 
 Return ONLY valid JSON:
 {{
   "sceneFunctions": [
-    "// JS function body for scene 1...",
-    "// JS function body for scene 2...",
+    "// JS body for beat 1",
+    "// JS body for beat 2",
     ...
   ]
 }}"""
@@ -160,15 +148,17 @@ Return ONLY valid JSON:
                     contents=prompt,
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
-                        temperature=0.55,
+                        temperature=0.5,
                     ),
                 )
                 raw = json.loads(response.text)
+                logger.info(f"Coded {num_scenes} beat-synced scenes using {model_id}.")
                 break
             except Exception as model_exc:
                 logger.warning(f"Scene coding with {model_id} failed ({model_exc}).")
         if raw is None:
             raise RuntimeError("All Gemini models failed for scene coding.")
+
         funcs = raw.get("sceneFunctions") or []
         validated: List[str] = []
         for idx in range(num_scenes):
@@ -176,12 +166,11 @@ Return ONLY valid JSON:
             if _is_safe_js_body(body):
                 validated.append(body)
             else:
-                logger.warning(f"Scene {idx + 1} generated JS failed safety/syntax check; using rich built-in character scene.")
                 validated.append("")
         logger.info(
-            f"Generated AI-coded Canvas animations for {sum(1 for x in validated if x)}/{num_scenes} scene(s) in '{style['name']}' style."
+            f"Validated beat-synced animations for {sum(1 for x in validated if x)}/{num_scenes} beat(s) in '{style['name']}'."
         )
         return validated
     except Exception as exc:
-        logger.warning(f"AI scene coding failed ({exc}); using built-in rich character scenes.")
+        logger.warning(f"AI scene coding failed ({exc}); using built-in beat-synced character scenes.")
         return [""] * num_scenes

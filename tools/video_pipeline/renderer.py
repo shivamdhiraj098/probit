@@ -15,6 +15,7 @@ import asyncio
 import html
 import json
 import logging
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,10 +30,10 @@ DEFAULT_VOICE = "en-US-AndrewNeural"
 
 
 def _get_audio_duration(audio_path: Path) -> float:
-    """Return audio duration in seconds via ffprobe (fallback to 6.0s if unavailable)."""
+    """Return audio duration in seconds via ffprobe (fallback to 3.5s if unavailable)."""
     ffprobe = shutil.which("ffprobe")
     if not ffprobe or not audio_path.exists():
-        return 6.0
+        return 3.5
     try:
         cmd = [
             ffprobe,
@@ -42,33 +43,129 @@ def _get_audio_duration(audio_path: Path) -> float:
             str(audio_path),
         ]
         out = subprocess.check_output(cmd, text=True).strip()
-        return max(2.2, float(out))
+        return max(1.4, float(out))
     except Exception:
-        return 6.0
+        return 3.5
 
 
-async def _synthesize_scene_audio(text: str, output_path: Path, voice: str = DEFAULT_VOICE) -> None:
+async def _synthesize_scene_audio_with_words(
+    text: str,
+    output_path: Path,
+    voice: str = DEFAULT_VOICE,
+) -> List[Dict[str, Any]]:
+    """Synthesize MP3 via edge-tts and capture exact millisecond WordBoundary timestamps."""
     import edge_tts
 
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+5%")
-    await communicate.save(str(output_path))
+    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+6%")
+    word_timings: List[Dict[str, Any]] = []
+    with open(output_path, "wb") as f:
+        async for chunk in communicate.stream():
+            ctype = chunk.get("type")
+            if ctype == "audio":
+                f.write(chunk["data"])
+            elif ctype == "WordBoundary":
+                start_s = float(chunk.get("offset", 0)) / 10_000_000.0
+                dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
+                w = str(chunk.get("text", "")).strip()
+                if w:
+                    word_timings.append({
+                        "word": w,
+                        "start": round(start_s, 3),
+                        "end": round(start_s + max(0.08, dur_s), 3),
+                    })
+    return word_timings
+
+
+def _estimate_word_timings(text: str, duration: float) -> List[Dict[str, Any]]:
+    """Proportional fallback word timings (used in dry-run or if WordBoundary is empty)."""
+    words = [w for w in text.split() if w]
+    if not words:
+        return []
+    step = duration / len(words)
+    return [
+        {"word": w, "start": round(i * step, 3), "end": round((i + 1) * step, 3)}
+        for i, w in enumerate(words)
+    ]
+
+
+def _norm_token(word: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", (word or "").lower())
+
+
+def resolve_beat_timings(
+    storyboard: VideoStoryboard,
+    durations: List[float],
+    word_timings_list: List[List[Dict[str, Any]]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Match each beat's popCues triggerWord to exact millisecond timestamps.
+
+    Returns:
+      - beat_timings: per-beat dict with duration, wordTimings, and resolved local cues
+      - global_sfx_events: flat list of {time, sfx} across the entire video for FFmpeg mixing
+    """
+    beat_timings: List[Dict[str, Any]] = []
+    global_sfx_events: List[Dict[str, Any]] = []
+    t_cursor = 0.0
+
+    for i, scene in enumerate(storyboard.scenes):
+        dur = float(durations[i]) if i < len(durations) else 3.2
+        words = word_timings_list[i] if (i < len(word_timings_list) and word_timings_list[i]) else _estimate_word_timings(scene.narration, dur)
+        resolved_cues: List[Dict[str, Any]] = []
+
+        for c_idx, cue in enumerate(scene.popCues or []):
+            target_tok = _norm_token(cue.triggerWord)
+            matched_time: Optional[float] = None
+            if target_tok:
+                for wt in words:
+                    wt_tok = _norm_token(wt["word"])
+                    if wt_tok == target_tok or (len(target_tok) >= 3 and target_tok in wt_tok):
+                        matched_time = float(wt["start"])
+                        break
+            if matched_time is None:
+                # Stagger nicely inside the beat if exact trigger word wasn't found
+                frac = (c_idx + 1) / (len(scene.popCues) + 1)
+                matched_time = round(dur * min(0.85, frac * 0.8), 3)
+            matched_time = round(max(0.05, min(dur - 0.12, matched_time)), 3)
+            global_time = round(t_cursor + matched_time, 3)
+
+            resolved_cues.append({
+                "triggerWord": cue.triggerWord,
+                "label": cue.label,
+                "sfx": cue.sfx or "pop",
+                "triggerTime": matched_time,
+                "globalTime": global_time,
+            })
+            global_sfx_events.append({"time": global_time, "sfx": cue.sfx or "pop"})
+
+        beat_timings.append({
+            "duration": round(dur, 3),
+            "start": round(t_cursor, 3),
+            "end": round(t_cursor + dur, 3),
+            "wordTimings": words,
+            "cues": resolved_cues,
+        })
+        t_cursor += dur
+
+    return beat_timings, global_sfx_events
 
 
 def synthesize_voiceover(
     storyboard: VideoStoryboard,
     work_dir: Path,
     voice: str = DEFAULT_VOICE,
-) -> Tuple[Path, List[float]]:
-    """Generate per-scene MP3s and concatenate them into a single voiceover track."""
+) -> Tuple[Path, List[float], List[List[Dict[str, Any]]]]:
+    """Generate per-beat MP3s, capture WordBoundary timestamps, and concatenate into one track."""
     work_dir.mkdir(parents=True, exist_ok=True)
     scene_paths: List[Path] = []
     durations: List[float] = []
+    all_word_timings: List[List[Dict[str, Any]]] = []
 
     async def _run_all():
         for scene in storyboard.scenes:
-            mp3_path = work_dir / f"scene_{scene.sceneNumber:02d}.mp3"
-            await _synthesize_scene_audio(scene.narration, mp3_path, voice=voice)
+            mp3_path = work_dir / f"beat_{scene.sceneNumber:02d}.mp3"
+            wt = await _synthesize_scene_audio_with_words(scene.narration, mp3_path, voice=voice)
             scene_paths.append(mp3_path)
+            all_word_timings.append(wt)
 
     asyncio.run(_run_all())
 
@@ -98,7 +195,7 @@ def synthesize_voiceover(
     else:
         shutil.copyfile(scene_paths[0], full_audio)
 
-    return full_audio, durations
+    return full_audio, durations, all_word_timings
 
 
 def mix_sound_design(
@@ -106,11 +203,9 @@ def mix_sound_design(
     scene_durations: List[float],
     output_audio_path: Path,
     ffmpeg_bin: Optional[str] = None,
+    sfx_events: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
-    """Layer a soft ambient music bed, scene-change whooshes and chimes under the voiceover.
-
-    Falls back to the clean voiceover if the mix fails, so a video is always produced.
-    """
+    """Layer ambient music bed + word-synced pop/ding/cross/whoosh SFX under the voiceover."""
     ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
     if not ffmpeg:
         return voiceover_path
@@ -118,43 +213,60 @@ def mix_sound_design(
     total_dur = max(4.0, sum(scene_durations) + 0.6)
     fade_out_start = max(0.5, total_dur - 1.8)
 
-    # Warm ambient pad (C - G - B - D chord) with a slow gentle swell
     pad_expr = (
         "(0.30*sin(2*PI*130.81*t)+0.22*sin(2*PI*196.00*t)"
         "+0.16*sin(2*PI*246.94*t)+0.14*sin(2*PI*293.66*t))"
         "*(0.80+0.20*sin(2*PI*0.20*t))"
     )
 
-    cut_times: List[float] = []
-    cursor = 0.0
-    for d in scene_durations[:-1]:
-        cursor += d
-        cut_times.append(cursor)
-
     parts = [
         "[0:a]aresample=44100[vo]",
         (
             f"aevalsrc='{pad_expr}':d={total_dur:.2f}:s=44100,lowpass=f=900,"
-            f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_out_start:.2f}:d=1.8,volume=0.07[bed]"
+            f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_out_start:.2f}:d=1.8,volume=0.065[bed]"
         ),
-        # Soft opening "pop" so the hook lands with energy
-        "sine=frequency=659.25:duration=0.35:sample_rate=44100,afade=t=in:st=0:d=0.01,afade=t=out:st=0.04:d=0.3,volume=0.10[intro]",
     ]
-    mix_inputs = ["[vo]", "[bed]", "[intro]"]
+    mix_inputs = ["[vo]", "[bed]"]
 
-    for i, ct in enumerate(cut_times):
-        whoosh_ms = max(0, int((ct - 0.30) * 1000))
-        chime_ms = int(ct * 1000)
-        parts.append(
-            "anoisesrc=d=0.55:c=pink:r=44100:a=0.6,highpass=f=350,lowpass=f=2800,"
-            "afade=t=in:st=0:d=0.30,afade=t=out:st=0.30:d=0.25,volume=0.09,"
-            f"adelay={whoosh_ms}|{whoosh_ms}[wh{i}]"
-        )
-        parts.append(
-            "sine=frequency=880:duration=0.30:sample_rate=44100,afade=t=in:st=0:d=0.01,"
-            f"afade=t=out:st=0.04:d=0.26,volume=0.08,adelay={chime_ms}|{chime_ms}[ch{i}]"
-        )
-        mix_inputs += [f"[wh{i}]", f"[ch{i}]"]
+    # Build synced micro-SFX events (capped at 28 events for clean, fast FFmpeg graphs)
+    events = list(sfx_events or [])
+    if not events:
+        cursor = 0.0
+        for d in scene_durations[:-1]:
+            cursor += d
+            events.append({"time": cursor, "sfx": "whoosh"})
+    events = events[:28]
+
+    for i, ev in enumerate(events):
+        t_ms = max(0, int(float(ev.get("time", 0)) * 1000))
+        kind = str(ev.get("sfx") or "pop").lower()
+        tag = f"fx{i}"
+        if kind == "ding":
+            parts.append(
+                "sine=frequency=1046.5:duration=0.26:sample_rate=44100,"
+                "afade=t=in:st=0:d=0.008,afade=t=out:st=0.03:d=0.22,volume=0.11,"
+                f"adelay={t_ms}|{t_ms}[{tag}]"
+            )
+        elif kind == "cross":
+            parts.append(
+                "sine=frequency=185:duration=0.16:sample_rate=44100,"
+                "afade=t=in:st=0:d=0.005,afade=t=out:st=0.02:d=0.13,volume=0.16,"
+                f"adelay={t_ms}|{t_ms}[{tag}]"
+            )
+        elif kind == "whoosh":
+            wh_ms = max(0, t_ms - 120)
+            parts.append(
+                "anoisesrc=d=0.30:c=pink:r=44100:a=0.55,highpass=f=400,lowpass=f=2600,"
+                "afade=t=in:st=0:d=0.14,afade=t=out:st=0.14:d=0.16,volume=0.09,"
+                f"adelay={wh_ms}|{wh_ms}[{tag}]"
+            )
+        else:  # crisp upward "pop"
+            parts.append(
+                "aevalsrc='sin(2*PI*(440+1800*t)*t)':d=0.095:s=44100,"
+                "afade=t=in:st=0:d=0.005,afade=t=out:st=0.025:d=0.07,volume=0.14,"
+                f"adelay={t_ms}|{t_ms}[{tag}]"
+            )
+        mix_inputs.append(f"[{tag}]")
 
     parts.append(f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0[outa]")
 
@@ -172,7 +284,7 @@ def mix_sound_design(
             check=True,
             capture_output=True,
         )
-        logger.info(f"Mixed sound design (music bed + {len(cut_times)} scene transitions) -> {output_audio_path}")
+        logger.info(f"Mixed sound design (music bed + {len(events)} word-synced SFX cues) -> {output_audio_path}")
         return output_audio_path
     except subprocess.CalledProcessError as exc:
         err = (exc.stderr or b"").decode("utf-8", errors="ignore")[-600:]
@@ -189,6 +301,105 @@ def _build_scene_harness_js() -> str:
   const HELPERS = {
     easeOutCubic(x) {
       return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+    },
+
+    springPop(age) {
+      if (age <= 0) return 0;
+      const p = Math.min(1, age / 0.28);
+      if (p < 0.6) return (p / 0.6) * 1.18;
+      return 1.18 - ((p - 0.6) / 0.4) * 0.18;
+    },
+
+    drawCrossMark(ctx, x, y, size, age) {
+      const sc = this.springPop(age);
+      if (sc <= 0.01) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+      ctx.strokeStyle = '#EF4444';
+      ctx.lineWidth = Math.max(10, size * 0.22);
+      ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)';
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.5, -size * 0.5); ctx.lineTo(size * 0.5, size * 0.5);
+      ctx.moveTo(size * 0.5, -size * 0.5); ctx.lineTo(-size * 0.5, size * 0.5);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    drawCheckMark(ctx, x, y, size, age) {
+      const sc = this.springPop(age);
+      if (sc <= 0.01) return;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath(); ctx.arc(0, 0, size * 0.65, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = Math.max(8, size * 0.18);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.28, 0); ctx.lineTo(-size * 0.05, size * 0.24); ctx.lineTo(size * 0.32, -size * 0.22);
+      ctx.stroke();
+      ctx.restore();
+    },
+
+    drawCuePop(ctx, x, y, cue, t, style) {
+      if (!cue || !cue.active) return;
+      const sc = this.springPop(cue.age);
+      if (sc <= 0.01) return;
+      const lbl = String(cue.label || '★');
+      if (cue.sfx === 'cross' || lbl === '✕' || lbl === 'X') {
+        this.drawCrossMark(ctx, x, y, 76, cue.age);
+        return;
+      }
+      if (lbl === '✓') {
+        this.drawCheckMark(ctx, x, y, 72, cue.age);
+        return;
+      }
+      ctx.save();
+      ctx.translate(x, y + Math.sin(t * 4) * 5);
+      ctx.scale(sc, sc);
+      ctx.shadowColor = 'rgba(0,0,0,0.32)';
+      ctx.shadowBlur = 16;
+      const w = Math.max(108, lbl.length * 30 + 48);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.roundRect(-w / 2, -42, w, 84, 24); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-14, 40); ctx.lineTo(0, 62); ctx.lineTo(14, 40); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#111111';
+      ctx.font = '900 38px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, 0, 2);
+      ctx.restore();
+    },
+
+    drawCrowd(ctx, count, y, style, t, cues) {
+      const n = Math.max(2, Math.min(5, count || 4));
+      const palette = [style.primary, style.secondary, style.accent, '#E11D48', '#10B981'];
+      const moods = ['curious', 'happy', 'amazed', 'confident', 'skeptical'];
+      const poses = ['idle', 'wave', 'phone', 'think', 'point_up'];
+      const span = 760;
+      const startX = (1080 - span) / 2 + span / (n * 2);
+      const step = span / n;
+      for (let i = 0; i < n; i++) {
+        const px = startX + i * step;
+        const sc = n >= 4 ? 0.76 : 0.92;
+        this.drawHuman(ctx, {
+          x: px, y: y || 1345, scale: sc, facing: i < n / 2 ? 1 : -1,
+          mood: moods[i % moods.length], pose: poses[i % poses.length],
+          outfitColor: palette[i % palette.length], accentColor: palette[(i + 2) % palette.length],
+          t: t + i * 0.45, style,
+        });
+        if (cues && cues[i]) {
+          this.drawCuePop(ctx, px, (y || 1345) - 430 * sc - 70, cues[i], t, style);
+        }
+      }
     },
 
     drawStyleBackdrop(ctx, W, H, t, style) {
@@ -799,128 +1010,59 @@ def _build_scene_harness_js() -> str:
     },
   };
 
-  function drawFallbackCharacterScene(ctx, W, H, t, progress, style, scene) {
+  function drawFallbackCharacterScene(ctx, W, H, t, progress, style, scene, cues) {
     const ease = HELPERS.easeOutCubic(Math.min(1, progress * 3.5));
-    // Subtle cinematic zoom-in across the scene
+    const cueList = cues || [];
     ctx.save();
-    const zoom = 1.0 + progress * 0.045;
+    const zoom = 1.0 + progress * 0.04;
     ctx.translate(W / 2, H / 2);
     ctx.scale(zoom, zoom);
     ctx.translate(-W / 2, -H / 2);
 
     HELPERS.drawStyleBackdrop(ctx, W, H, t, style);
-    HELPERS.drawParticles(ctx, W, H, t, style.accent, scene.role === 'hook' ? 'dot' : 'star', 16);
+    HELPERS.drawParticles(ctx, W, H, t, style.accent, 'star', 14);
 
-    if (scene.role === 'hook' || scene.role === 'intro') {
-      // Human holding glowing smartphone talking with a friendly AI orb + floating question & heart bubbles
-      HELPERS.drawHuman(ctx, {
-        x: 320, y: 1330, scale: 1.25, facing: 1, mood: 'curious', pose: 'phone',
-        prop: 'phone', t, style, outfitColor: style.primary, accentColor: style.accent,
-      });
-      HELPERS.drawBotOrb(ctx, 770, 810, 96, style, t, true);
-      // Glowing dialogue arc between human's phone and AI orb
-      ctx.strokeStyle = style.accent;
-      ctx.lineWidth = 6;
-      ctx.setLineDash([14, 14]);
-      ctx.lineDashOffset = -t * 70;
-      ctx.beginPath();
-      ctx.moveTo(465, 960);
-      ctx.quadraticCurveTo(600, 740, 680, 810);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      HELPERS.drawBubble(ctx, 560, 680, 56, '#FFFFFF', '?', t);
-      HELPERS.drawBubble(ctx, 790, 610, 50, style.accent, 'dots', t + 1.2);
-    } else if (scene.role === 'study_setup' || scene.role === 'what_happened') {
-      // Researchers welcome a line of participants into the study; clock shows the study duration
-      HELPERS.drawHuman(ctx, {
-        x: 230, y: 1340, scale: 1.2, facing: 1, mood: 'confident', pose: 'point_up',
-        t, style, outfitColor: style.secondary, accentColor: style.accent,
-      });
-      for (let i = 0; i < 4; i++) {
-        const enter = Math.min(1, Math.max(0, progress * 2.2 - i * 0.18));
-        HELPERS.drawHuman(ctx, {
-          x: 1150 - enter * (520 - i * 130), y: 1345, scale: 0.78, facing: -1,
-          mood: i % 2 ? 'curious' : 'happy', pose: enter < 1 ? 'walk' : 'idle',
-          t: t + i * 0.4, style, outfitColor: i % 2 ? style.primary : style.accent, accentColor: style.secondary,
-        });
+    const vc = scene.visualCue || scene.role;
+    if (vc === 'crowd_row' || vc === 'crowd_celebrate') {
+      HELPERS.drawCrowd(ctx, Math.max(3, Math.min(4, cueList.length + 2)), 1345, style, t, cueList);
+    } else if (vc === 'cross_out') {
+      // Distinct figures in a row with red X crosses stamping above them one by one on cue!
+      const n = Math.max(3, cueList.length || 3);
+      const synthCues = [];
+      for (let i = 0; i < n; i++) {
+        const base = cueList[i] || { triggerTime: 0.25 + i * 0.55, sfx: 'cross', label: '✕' };
+        synthCues.push({ ...base, sfx: 'cross', label: '✕', active: t >= base.triggerTime, age: Math.max(0, t - base.triggerTime) });
       }
-      // Study clock (duration of the research)
-      const cx = 540, cy = 600, cr = 120;
-      ctx.save();
-      ctx.fillStyle = style.surface;
-      ctx.strokeStyle = style.primary;
-      ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.lineCap = 'round';
-      ctx.lineWidth = 8;
-      ctx.beginPath(); ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(t * 2.4 - Math.PI / 2) * 90, cy + Math.sin(t * 2.4 - Math.PI / 2) * 90); ctx.stroke();
-      ctx.lineWidth = 12;
-      ctx.beginPath(); ctx.moveTo(cx, cy);
-      ctx.lineTo(cx + Math.cos(t * 0.3 - Math.PI / 2) * 60, cy + Math.sin(t * 0.3 - Math.PI / 2) * 60); ctx.stroke();
-      ctx.restore();
-      HELPERS.drawBubble(ctx, 300, 860, 50, '#FFFFFF', 'dots', t);
-    } else if (scene.role === 'pop_culture') {
-      // Bustling modern storefront + two expressive shoppers walking & smiling
-      HELPERS.drawStorefront(ctx, 540, 1290, 1.35, style, t);
-      HELPERS.drawHuman(ctx, {
-        x: 240 + progress * 110, y: 1345, scale: 1.15, facing: 1, mood: 'happy', pose: 'walk',
-        prop: 'coffee', t, style, outfitColor: style.primary, accentColor: style.accent,
-      });
-      HELPERS.drawHuman(ctx, {
-        x: 820 - progress * 80, y: 1345, scale: 1.12, facing: -1, mood: 'amazed', pose: 'phone',
-        prop: 'bag', t: t + 0.8, style, outfitColor: style.secondary, accentColor: style.accent,
-      });
-      HELPERS.drawBubble(ctx, 540, 610, 64, '#FFFFFF', 'heart', t);
-      HELPERS.drawBubble(ctx, 340, 720, 48, style.accent, 'star', t + 0.7);
-    } else if (scene.role === 'research' || scene.role === 'findings') {
-      // Split-screen behavioral study comparison!
+      HELPERS.drawCrowd(ctx, n, 1345, style, t, synthCues);
+    } else if (vc === 'split_compare' || vc === 'findings' || vc === 'research') {
       ctx.strokeStyle = style.primary + '88';
       ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(W / 2, 260); ctx.lineTo(W / 2, 1360); ctx.stroke();
-
-      // Left: Cold / Skeptical
-      HELPERS.drawBotOrb(ctx, 270, 680, 72, style, t, false);
-      HELPERS.drawHuman(ctx, {
-        x: 270, y: 1340, scale: 1.05, facing: 1, mood: 'skeptical', pose: 'think',
-        t, style, outfitColor: '#64748B', accentColor: '#94A3B8',
-      });
-      HELPERS.drawTrustMeter(ctx, 88, 620, 48, 300, 0.25, style, 'LOW');
-
-      // Right: Warm / Engaged
-      HELPERS.drawBotOrb(ctx, 810, 680, 78, style, t, true);
-      HELPERS.drawHuman(ctx, {
-        x: 810, y: 1340, scale: 1.08, facing: -1, mood: 'happy', pose: 'celebrate',
-        t: t + 0.5, style, outfitColor: style.primary, accentColor: style.accent,
-      });
-      HELPERS.drawTrustMeter(ctx, 944, 620, 48, 300, 0.25 + ease * 0.72, style, 'HIGH');
-      HELPERS.drawBubble(ctx, 810, 500, 52, '#FFFFFF', 'heart', t);
-    } else if (scene.role === 'takeaway' || scene.role === 'confirmation') {
-      // Confident marketer pointing up to glowing insight bulb + happy audience
-      HELPERS.drawHuman(ctx, {
-        x: 340, y: 1340, scale: 1.25, facing: 1, mood: 'confident', pose: 'point_up',
-        t, style, outfitColor: style.primary, accentColor: style.accent,
-      });
-      HELPERS.drawHuman(ctx, {
-        x: 780, y: 1340, scale: 1.1, facing: -1, mood: 'happy', pose: 'wave',
-        t: t + 0.6, style, outfitColor: style.secondary, accentColor: style.accent,
-      });
-      // Radiant golden lightbulb
-      const bx = 540, by = 560 + Math.sin(t * 2.4) * 12;
-      const bGlow = ctx.createRadialGradient(bx, by, 20, bx, by, 220);
-      bGlow.addColorStop(0, style.accent + 'BB');
-      bGlow.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = bGlow;
-      ctx.beginPath(); ctx.arc(bx, by, 220, 0, Math.PI * 2); ctx.fill();
-      HELPERS.drawBubble(ctx, bx, by, 76, style.accent, 'bulb', t);
+      ctx.beginPath(); ctx.moveTo(W / 2, 340); ctx.lineTo(W / 2, 1360); ctx.stroke();
+      HELPERS.drawBotOrb(ctx, 270, 740, 68, style, t, false);
+      HELPERS.drawHuman(ctx, { x: 270, y: 1340, scale: 0.98, facing: 1, mood: 'skeptical', pose: 'think', t, style, outfitColor: '#64748B', accentColor: '#94A3B8' });
+      HELPERS.drawTrustMeter(ctx, 76, 660, 44, 280, 0.22, style, 'LOW');
+      HELPERS.drawBotOrb(ctx, 810, 740, 74, style, t, true);
+      HELPERS.drawHuman(ctx, { x: 810, y: 1340, scale: 1.02, facing: -1, mood: 'happy', pose: 'celebrate', t: t + 0.5, style, outfitColor: style.primary, accentColor: style.accent });
+      HELPERS.drawTrustMeter(ctx, 960, 660, 44, 280, 0.25 + ease * 0.72, style, 'HIGH');
+      cueList.forEach((c, i) => HELPERS.drawCuePop(ctx, i % 2 === 0 ? 270 : 810, 540, c, t, style));
+    } else if (vc === 'meter_rise' || vc === 'experiment_lab' || vc === 'what_happened') {
+      HELPERS.drawHuman(ctx, { x: 250, y: 1340, scale: 1.15, facing: 1, mood: 'confident', pose: 'point_up', t, style, outfitColor: style.secondary, accentColor: style.accent });
+      HELPERS.drawHuman(ctx, { x: 760, y: 1345, scale: 1.05, facing: -1, mood: 'curious', pose: 'phone', prop: 'phone', t: t + 0.4, style, outfitColor: style.primary, accentColor: style.accent });
+      HELPERS.drawTrustMeter(ctx, 496, 620, 88, 360, 0.18 + ease * 0.78, style, 'DATA');
+      cueList.forEach((c, i) => HELPERS.drawCuePop(ctx, 330 + i * 240, 520, c, t, style));
+    } else if (vc === 'lightbulb_action' || vc === 'takeaway' || vc === 'badge_stamp') {
+      HELPERS.drawHuman(ctx, { x: 340, y: 1340, scale: 1.18, facing: 1, mood: 'confident', pose: 'point_up', t, style, outfitColor: style.primary, accentColor: style.accent });
+      HELPERS.drawHuman(ctx, { x: 780, y: 1340, scale: 1.06, facing: -1, mood: 'happy', pose: 'wave', t: t + 0.6, style, outfitColor: style.secondary, accentColor: style.accent });
+      const bx = 540, by = 590 + Math.sin(t * 2.4) * 10;
+      HELPERS.drawBubble(ctx, bx, by, 72, style.accent, 'bulb', t);
+      cueList.forEach((c, i) => HELPERS.drawCuePop(ctx, 540 + (i - 0.5) * 220, 440, c, t, style));
+    } else if (vc === 'outro_wave' || scene.role === 'outro') {
+      HELPERS.drawHuman(ctx, { x: 540, y: 1340, scale: 1.32, facing: 1, mood: 'happy', pose: 'wave', t, style, outfitColor: style.primary, accentColor: style.accent });
+      cueList.forEach((c, i) => HELPERS.drawCuePop(ctx, 540 + (i * 180), 620, c, t, style));
     } else {
-      // Outro: Friendly storyteller waving warmly to camera
-      HELPERS.drawHuman(ctx, {
-        x: 540, y: 1340, scale: 1.38, facing: 1, mood: 'happy', pose: 'wave',
-        t, style, outfitColor: style.primary, accentColor: style.accent,
-      });
-      HELPERS.drawBubble(ctx, 310, 680, 54, '#FFFFFF', 'star', t);
-      HELPERS.drawBubble(ctx, 780, 680, 54, style.accent, 'heart', t + 0.8);
+      HELPERS.drawHuman(ctx, { x: 330, y: 1335, scale: 1.18, facing: 1, mood: 'curious', pose: 'phone', prop: 'phone', t, style, outfitColor: style.primary, accentColor: style.accent });
+      HELPERS.drawBotOrb(ctx, 770, 810, 90, style, t, true);
+      cueList.forEach((c, i) => HELPERS.drawCuePop(ctx, 540 + i * 190, 620, c, t, style));
     }
 
     ctx.restore();
@@ -1097,22 +1239,28 @@ def build_animation_html(
     scene_durations: List[float],
     scene_js_bodies: List[str],
     output_html_path: Path,
+    beat_timings: Optional[List[Dict[str, Any]]] = None,
 ) -> Path:
-    """Build a full-screen 1080x1920 AI-coded Canvas animation HTML with kinetic captions."""
+    """Build a full-screen 1080x1920 word-synced animation HTML with top keyword stamps & exact captions."""
     total_duration = sum(scene_durations)
 
     timeline_data = []
     t_cursor = 0.0
     for idx, (scene, dur) in enumerate(zip(storyboard.scenes, scene_durations)):
+        bt = beat_timings[idx] if (beat_timings and idx < len(beat_timings)) else {}
         timeline_data.append({
             "sceneNumber": scene.sceneNumber,
             "role": scene.role,
             "headline": scene.headline,
+            "topStamp": scene.topStamp or scene.headline.upper(),
+            "visualCue": scene.visualCue,
             "statCallout": scene.statCallout,
             "narration": scene.narration,
             "start": round(t_cursor, 3),
             "end": round(t_cursor + dur, 3),
             "duration": round(dur, 3),
+            "wordTimings": bt.get("wordTimings", []),
+            "cues": bt.get("cues", []),
             "customCode": scene_js_bodies[idx] if idx < len(scene_js_bodies) else "",
         })
         t_cursor += dur
@@ -1232,6 +1380,28 @@ def build_animation_html(
     color: #FDE047;
     transform: scale(1.14);
   }}
+  .top-stamp {{
+    position: absolute;
+    top: 162px;
+    left: 48px;
+    right: 48px;
+    text-align: center;
+    font-family: 'Arial Black', 'Impact', sans-serif;
+    font-size: 68px;
+    line-height: 1.05;
+    font-weight: 900;
+    text-transform: uppercase;
+    color: #FDE047;
+    text-shadow:
+      -4px -4px 0 #000,
+       4px -4px 0 #000,
+      -4px  4px 0 #000,
+       4px  4px 0 #000,
+       0px 10px 22px rgba(0,0,0,0.75);
+    z-index: 16;
+    pointer-events: none;
+    transform-origin: center center;
+  }}
   .citation {{
     position: absolute;
     bottom: 86px;
@@ -1254,6 +1424,7 @@ def build_animation_html(
     <div class="pill brand-pill">PROBIT</div>
     <div class="pill">Day {storyboard.dayNumber}/{total_styles} &bull; {html.escape(style['name'])}</div>
   </div>
+  <div class="top-stamp" id="top-stamp"></div>
   <div class="subtitle-zone">
     <div class="subtitle-line" id="subtitle-line"></div>
   </div>
@@ -1284,14 +1455,14 @@ def build_animation_html(
   {harness_js}
   {three_harness_js}
 
-  // Compile custom AI-coded scene functions safely
+  // Compile custom AI-coded scene functions safely (now receiving word-synced `cues`)
   const COMPILED = SCENES.map((s) => {{
     if (!s.customCode) return null;
     try {{
       if (IS_THREEJS && threeRenderer) {{
-        return new Function('THREE', 'scene', 'camera', 'renderer', 't', 'progress', 'style', 'helpers', s.customCode);
+        return new Function('THREE', 'scene', 'camera', 'renderer', 't', 'progress', 'style', 'helpers', 'cues', s.customCode);
       }}
-      return new Function('ctx', 'W', 'H', 't', 'progress', 'style', 'helpers', s.customCode);
+      return new Function('ctx', 'W', 'H', 't', 'progress', 'style', 'helpers', 'cues', s.customCode);
     }} catch (err) {{
       console.warn('Scene compile fallback:', err);
       return null;
@@ -1299,12 +1470,24 @@ def build_animation_html(
   }});
 
   let lastChunkKey = '';
+  let lastStampScene = -1;
 
   function updateSubtitles(scene, localT) {{
-    const words = scene.narration.split(/\\s+/).filter(Boolean);
+    const wt = scene.wordTimings || [];
+    let words = [], wordIdx = 0;
+    if (wt.length > 0) {{
+      words = wt.map(x => x.word);
+      wordIdx = wt.findIndex(x => localT >= x.start && localT <= x.end);
+      if (wordIdx === -1) {{
+        wordIdx = wt.filter(x => x.start <= localT).length - 1;
+        if (wordIdx < 0) wordIdx = 0;
+      }}
+    }} else {{
+      words = scene.narration.split(/\\s+/).filter(Boolean);
+      const ratio = scene.duration > 0 ? Math.min(0.999, Math.max(0, localT / scene.duration)) : 0;
+      wordIdx = Math.floor(ratio * words.length);
+    }}
     if (!words.length) return;
-    const ratio = scene.duration > 0 ? Math.min(0.999, Math.max(0, localT / scene.duration)) : 0;
-    const wordIdx = Math.floor(ratio * words.length);
     const chunkSize = 4;
     const chunkStart = Math.floor(wordIdx / chunkSize) * chunkSize;
     const chunkWords = words.slice(chunkStart, chunkStart + chunkSize);
@@ -1328,16 +1511,31 @@ def build_animation_html(
     const localT = Math.max(0, clamped - scene.start);
     const progress = scene.duration > 0 ? Math.min(1, localT / scene.duration) : 1;
 
+    // Pop-in bold topStamp banner on beat change
+    const stampEl = document.getElementById('top-stamp');
+    if (idx !== lastStampScene) {{
+      lastStampScene = idx;
+      stampEl.textContent = scene.topStamp || '';
+    }}
+    const stampScale = HELPERS.springPop(localT);
+    stampEl.style.transform = `scale(${{stampScale.toFixed(3)}})`;
+
+    // Resolve live word-synced cues for this frame
+    const liveCues = (scene.cues || []).map(c => ({{
+      ...c,
+      active: localT >= c.triggerTime,
+      age: Math.max(0, localT - c.triggerTime),
+    }}));
+
     ctx.clearRect(0, 0, W, H);
     const fn = COMPILED[idx];
 
     if (IS_THREEJS && threeRenderer) {{
-      // Draw styled sky/background gradient underneath transparent WebGL canvas
       HELPERS.drawStyleBackdrop(ctx, W, H, localT, STYLE);
       const threeScene = new THREE.Scene();
       if (fn) {{
         try {{
-          fn(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, HELPERS);
+          fn(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, HELPERS, liveCues);
           threeRenderer.render(threeScene, threeCamera);
         }} catch (err) {{
           COMPILED[idx] = null;
@@ -1346,20 +1544,21 @@ def build_animation_html(
       }} else {{
         drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene);
       }}
+      // Overlay 2D word-synced pop badges/crosses cleanly over 3D canvas
+      liveCues.forEach((c, i) => HELPERS.drawCuePop(ctx, 270 + (i % 3) * 270, 560, c, localT, STYLE));
     }} else if (fn) {{
       try {{
-        fn(ctx, W, H, localT, progress, STYLE, HELPERS);
+        fn(ctx, W, H, localT, progress, STYLE, HELPERS, liveCues);
       }} catch (err) {{
         COMPILED[idx] = null;
-        drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene);
+        drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene, liveCues);
       }}
     }} else {{
-      drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene);
+      drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene, liveCues);
     }}
 
-    // Smooth brief fade-in on scene cut
-    if (localT < 0.22) {{
-      ctx.fillStyle = `rgba(0,0,0,${{(1 - localT / 0.22) * 0.45}})`;
+    if (localT < 0.14) {{
+      ctx.fillStyle = `rgba(0,0,0,${{(1 - localT / 0.14) * 0.32}})`;
       ctx.fillRect(0, 0, W, H);
     }}
 
@@ -1390,38 +1589,66 @@ def render_video(
     work_dir: Path,
     dry_run: bool = False,
 ) -> Path:
-    """Render the complete 1080x1920 MP4 video with AI-coded character animation + voiceover."""
+    """Audio-First Word-Synced Renderer:
+    1. Synthesizes edge-tts audio & captures exact millisecond WordBoundary timestamps FIRST.
+    2. Resolves every popCue triggerWord to exact millisecond triggerTime / globalTime.
+    3. Codes all 12-16 beat animations with those exact cue timestamps.
+    4. Mixes ambient music bed + word-synced pop/ding/cross/whoosh SFX.
+    5. Records 1080x1920 animation via Playwright and muxes final MP4 via FFmpeg.
+    """
     work_dir.mkdir(parents=True, exist_ok=True)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    # Generate custom AI-coded Canvas scene functions (or built-in character scenes in dry_run)
-    scene_js_bodies = generate_scene_renderers(storyboard, style, dry_run=dry_run)
-
     if dry_run:
-        durations = [max(3.5, len(s.narration.split()) / 2.6) for s in storyboard.scenes]
+        durations = [max(2.2, len(s.narration.split()) / 2.8) for s in storyboard.scenes]
+        beat_timings, _ = resolve_beat_timings(storyboard, durations, [[] for _ in durations])
+        scene_js_bodies = generate_scene_renderers(
+            storyboard, style, dry_run=True, beat_timings=beat_timings
+        )
         html_path = build_animation_html(
             storyboard,
             style,
             durations,
             scene_js_bodies,
             work_dir / "story_preview.html",
+            beat_timings=beat_timings,
         )
-        logger.info(f"[Dry-Run] Generated full-screen animated HTML5 preview at {html_path} (est. {sum(durations):.1f}s).")
+        logger.info(
+            f"[Dry-Run] Generated {len(durations)}-beat word-synced HTML5 preview at {html_path} "
+            f"(est. {sum(durations):.1f}s)."
+        )
         return html_path
 
-    # 1. Voiceover synthesis + sound design (music bed, whooshes, chimes)
-    raw_voiceover, scene_durations = synthesize_voiceover(storyboard, work_dir)
+    # 1. AUDIO FIRST: Synthesize neural voiceover + capture exact WordBoundary timestamps
+    raw_voiceover, scene_durations, word_timings_list = synthesize_voiceover(storyboard, work_dir)
     total_duration = sum(scene_durations)
-    logger.info(f"Synthesized voiceover ({total_duration:.1f}s across {len(scene_durations)} scenes).")
-    audio_path = mix_sound_design(raw_voiceover, scene_durations, work_dir / "master_audio.m4a")
+    beat_timings, global_sfx_events = resolve_beat_timings(storyboard, scene_durations, word_timings_list)
+    logger.info(
+        f"Synthesized voiceover ({total_duration:.1f}s across {len(scene_durations)} beats, "
+        f"{len(global_sfx_events)} word-synced SFX cues)."
+    )
 
-    # 2. Build styled full-screen 1080x1920 HTML5 Canvas animation
+    # 2. Mix ambient music bed + word-synced pop/ding/cross/whoosh SFX
+    audio_path = mix_sound_design(
+        raw_voiceover,
+        scene_durations,
+        work_dir / "master_audio.m4a",
+        sfx_events=global_sfx_events,
+    )
+
+    # 3. Code 12-16 beat-synced visual animations WITH exact millisecond cue timings
+    scene_js_bodies = generate_scene_renderers(
+        storyboard, style, dry_run=False, beat_timings=beat_timings
+    )
+
+    # 4. Build styled full-screen 1080x1920 HTML5/Three.js animation
     html_path = build_animation_html(
         storyboard,
         style,
         scene_durations,
         scene_js_bodies,
         work_dir / "story.html",
+        beat_timings=beat_timings,
     )
 
     # 3. Record with Playwright Chromium
