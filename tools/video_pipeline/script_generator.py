@@ -22,7 +22,13 @@ from tools.video_pipeline.styles import ANIMATION_STYLES
 logger = logging.getLogger("probit.video.script")
 
 STANDARD_OUTRO = "Follow for more videos like this."
-SCRIPT_MODELS = ["gemini-3.5-flash-lite", "gemini-2.5-flash"]
+SCRIPT_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+]
 
 
 class StoryScene(BaseModel):
