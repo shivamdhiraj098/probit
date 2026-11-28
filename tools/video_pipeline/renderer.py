@@ -101,6 +101,88 @@ def synthesize_voiceover(
     return full_audio, durations
 
 
+def mix_sound_design(
+    voiceover_path: Path,
+    scene_durations: List[float],
+    output_audio_path: Path,
+    ffmpeg_bin: Optional[str] = None,
+) -> Path:
+    """Layer a soft ambient music bed, scene-change whooshes and chimes under the voiceover.
+
+    Falls back to the clean voiceover if the mix fails, so a video is always produced.
+    """
+    ffmpeg = ffmpeg_bin or shutil.which("ffmpeg")
+    if not ffmpeg:
+        return voiceover_path
+
+    total_dur = max(4.0, sum(scene_durations) + 0.6)
+    fade_out_start = max(0.5, total_dur - 1.8)
+
+    # Warm ambient pad (C - G - B - D chord) with a slow gentle swell
+    pad_expr = (
+        "(0.30*sin(2*PI*130.81*t)+0.22*sin(2*PI*196.00*t)"
+        "+0.16*sin(2*PI*246.94*t)+0.14*sin(2*PI*293.66*t))"
+        "*(0.80+0.20*sin(2*PI*0.20*t))"
+    )
+
+    cut_times: List[float] = []
+    cursor = 0.0
+    for d in scene_durations[:-1]:
+        cursor += d
+        cut_times.append(cursor)
+
+    parts = [
+        "[0:a]aresample=44100[vo]",
+        (
+            f"aevalsrc='{pad_expr}':d={total_dur:.2f}:s=44100,lowpass=f=900,"
+            f"afade=t=in:st=0:d=1.2,afade=t=out:st={fade_out_start:.2f}:d=1.8,volume=0.07[bed]"
+        ),
+        # Soft opening "pop" so the hook lands with energy
+        "sine=frequency=659.25:duration=0.35:sample_rate=44100,afade=t=in:st=0:d=0.01,afade=t=out:st=0.04:d=0.3,volume=0.10[intro]",
+    ]
+    mix_inputs = ["[vo]", "[bed]", "[intro]"]
+
+    for i, ct in enumerate(cut_times):
+        whoosh_ms = max(0, int((ct - 0.30) * 1000))
+        chime_ms = int(ct * 1000)
+        parts.append(
+            "anoisesrc=d=0.55:c=pink:r=44100:a=0.6,highpass=f=350,lowpass=f=2800,"
+            "afade=t=in:st=0:d=0.30,afade=t=out:st=0.30:d=0.25,volume=0.09,"
+            f"adelay={whoosh_ms}|{whoosh_ms}[wh{i}]"
+        )
+        parts.append(
+            "sine=frequency=880:duration=0.30:sample_rate=44100,afade=t=in:st=0:d=0.01,"
+            f"afade=t=out:st=0.04:d=0.26,volume=0.08,adelay={chime_ms}|{chime_ms}[ch{i}]"
+        )
+        mix_inputs += [f"[wh{i}]", f"[ch{i}]"]
+
+    parts.append(f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0[outa]")
+
+    try:
+        subprocess.run(
+            [
+                ffmpeg, "-y",
+                "-i", str(voiceover_path),
+                "-filter_complex", ";".join(parts),
+                "-map", "[outa]",
+                "-c:a", "aac",
+                "-b:a", "192k",
+                str(output_audio_path),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        logger.info(f"Mixed sound design (music bed + {len(cut_times)} scene transitions) -> {output_audio_path}")
+        return output_audio_path
+    except subprocess.CalledProcessError as exc:
+        err = (exc.stderr or b"").decode("utf-8", errors="ignore")[-600:]
+        logger.warning(f"Sound design mix failed; using clean voiceover. FFmpeg: {err}")
+        return voiceover_path
+    except Exception as exc:
+        logger.warning(f"Sound design mix failed ({exc}); using clean voiceover.")
+        return voiceover_path
+
+
 def _build_scene_harness_js() -> str:
     """Rich procedural Canvas 2D character & environment toolkit for all 31 art styles."""
     return r"""
@@ -1117,10 +1199,11 @@ def render_video(
         logger.info(f"[Dry-Run] Generated full-screen animated HTML5 preview at {html_path} (est. {sum(durations):.1f}s).")
         return html_path
 
-    # 1. Voiceover synthesis
-    audio_path, scene_durations = synthesize_voiceover(storyboard, work_dir)
+    # 1. Voiceover synthesis + sound design (music bed, whooshes, chimes)
+    raw_voiceover, scene_durations = synthesize_voiceover(storyboard, work_dir)
     total_duration = sum(scene_durations)
     logger.info(f"Synthesized voiceover ({total_duration:.1f}s across {len(scene_durations)} scenes).")
+    audio_path = mix_sound_design(raw_voiceover, scene_durations, work_dir / "master_audio.m4a")
 
     # 2. Build styled full-screen 1080x1920 HTML5 Canvas animation
     html_path = build_animation_html(
