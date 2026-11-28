@@ -125,15 +125,23 @@ Return ONLY valid JSON:
   ]
 }}"""
 
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.55,
-            ),
-        )
-        raw = json.loads(response.text)
+        raw = None
+        for model_id in ("gemini-3.5-flash-lite", "gemini-2.5-flash"):
+            try:
+                response = client.models.generate_content(
+                    model=model_id,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.55,
+                    ),
+                )
+                raw = json.loads(response.text)
+                break
+            except Exception as model_exc:
+                logger.warning(f"Scene coding with {model_id} failed ({model_exc}).")
+        if raw is None:
+            raise RuntimeError("All Gemini models failed for scene coding.")
         funcs = raw.get("sceneFunctions") or []
         validated: List[str] = []
         for idx in range(num_scenes):

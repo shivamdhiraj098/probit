@@ -727,7 +727,7 @@ def _build_scene_harness_js() -> str:
     ctx.translate(-W / 2, -H / 2);
 
     HELPERS.drawStyleBackdrop(ctx, W, H, t, style);
-    HELPERS.drawParticles(ctx, W, H, t, style.accent, scene.role === 'pop_culture' ? 'heart' : 'star', 16);
+    HELPERS.drawParticles(ctx, W, H, t, style.accent, scene.role === 'hook' ? 'dot' : 'star', 16);
 
     if (scene.role === 'hook') {
       // Human holding glowing smartphone talking with a friendly AI orb + floating question & heart bubbles
@@ -748,6 +748,36 @@ def _build_scene_harness_js() -> str:
       ctx.setLineDash([]);
       HELPERS.drawBubble(ctx, 560, 680, 56, '#FFFFFF', '?', t);
       HELPERS.drawBubble(ctx, 790, 610, 50, style.accent, 'dots', t + 1.2);
+    } else if (scene.role === 'study_setup') {
+      // Researchers welcome a line of participants into the study; clock shows the study duration
+      HELPERS.drawHuman(ctx, {
+        x: 230, y: 1340, scale: 1.2, facing: 1, mood: 'confident', pose: 'point_up',
+        t, style, outfitColor: style.secondary, accentColor: style.accent,
+      });
+      for (let i = 0; i < 4; i++) {
+        const enter = Math.min(1, Math.max(0, progress * 2.2 - i * 0.18));
+        HELPERS.drawHuman(ctx, {
+          x: 1150 - enter * (520 - i * 130), y: 1345, scale: 0.78, facing: -1,
+          mood: i % 2 ? 'curious' : 'happy', pose: enter < 1 ? 'walk' : 'idle',
+          t: t + i * 0.4, style, outfitColor: i % 2 ? style.primary : style.accent, accentColor: style.secondary,
+        });
+      }
+      // Study clock (duration of the research)
+      const cx = 540, cy = 600, cr = 120;
+      ctx.save();
+      ctx.fillStyle = style.surface;
+      ctx.strokeStyle = style.primary;
+      ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(t * 2.4 - Math.PI / 2) * 90, cy + Math.sin(t * 2.4 - Math.PI / 2) * 90); ctx.stroke();
+      ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(t * 0.3 - Math.PI / 2) * 60, cy + Math.sin(t * 0.3 - Math.PI / 2) * 60); ctx.stroke();
+      ctx.restore();
+      HELPERS.drawBubble(ctx, 300, 860, 50, '#FFFFFF', 'dots', t);
     } else if (scene.role === 'pop_culture') {
       // Bustling modern storefront + two expressive shoppers walking & smiling
       HELPERS.drawStorefront(ctx, 540, 1290, 1.35, style, t);
@@ -761,7 +791,7 @@ def _build_scene_harness_js() -> str:
       });
       HELPERS.drawBubble(ctx, 540, 610, 64, '#FFFFFF', 'heart', t);
       HELPERS.drawBubble(ctx, 340, 720, 48, style.accent, 'star', t + 0.7);
-    } else if (scene.role === 'research') {
+    } else if (scene.role === 'research' || scene.role === 'findings') {
       // Split-screen behavioral study comparison!
       ctx.strokeStyle = style.primary + '88';
       ctx.lineWidth = 6;
@@ -783,7 +813,7 @@ def _build_scene_harness_js() -> str:
       });
       HELPERS.drawTrustMeter(ctx, 944, 620, 48, 300, 0.25 + ease * 0.72, style, 'HIGH');
       HELPERS.drawBubble(ctx, 810, 500, 52, '#FFFFFF', 'heart', t);
-    } else if (scene.role === 'takeaway') {
+    } else if (scene.role === 'takeaway' || scene.role === 'confirmation') {
       // Confident marketer pointing up to glowing insight bulb + happy audience
       HELPERS.drawHuman(ctx, {
         x: 340, y: 1340, scale: 1.25, facing: 1, mood: 'confident', pose: 'point_up',
