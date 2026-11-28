@@ -1,10 +1,8 @@
 name: Daily 60s Research Video & Social Publish
 
 on:
-  # Automatic schedule paused so script & animation style are approved before rendering/publishing.
-  # Uncomment to re-enable 10:30 AM IST daily automation:
-  # schedule:
-  #   - cron: '0 5 * * *' # 10:30 AM IST daily
+  schedule:
+    - cron: '0 5 * * *' # 10:30 AM IST daily
   workflow_dispatch:
     inputs:
       dry_run:
