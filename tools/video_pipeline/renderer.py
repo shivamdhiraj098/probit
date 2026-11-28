@@ -928,6 +928,169 @@ def _build_scene_harness_js() -> str:
 """
 
 
+    return ctx_label
+
+
+def _build_three_harness_js() -> str:
+    """Three.js 3D WebGL stage, articulated 3D human builder, and 3D scene fallbacks."""
+    return r"""
+  function setupThreeLights(THREE, scene, style, t) {
+    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+    const key = new THREE.DirectionalLight(0xfff5e4, 1.15);
+    key.position.set(5 + Math.sin(t * 0.5) * 1.5, 9, 6);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(new THREE.Color(style.accent || '#38BDF8'), 0.85);
+    rim.position.set(-6, 4, -5);
+    scene.add(rim);
+  }
+
+  function buildThreeHuman(THREE, opts) {
+    const {
+      x = 0, y = 0, z = 0, scale = 1, rotY = 0,
+      pose = 'idle', color = '#F97316', accent = '#FACC15',
+      t = 0, slug = '',
+    } = opts || {};
+    const group = new THREE.Group();
+    const isWire = slug === 'wireframe_cyber' || slug === 'lidar_survey';
+    const isFlat = slug === 'low_poly_3d' || slug === 'low_poly_island' || slug === 'origami_3d';
+    const isGlass = slug === 'glass_product';
+    const matOpts = {
+      color: new THREE.Color(color),
+      wireframe: isWire,
+      flatShading: isFlat,
+      transparent: isGlass,
+      opacity: isGlass ? 0.72 : 1.0,
+      roughness: isGlass ? 0.1 : 0.65,
+      metalness: slug === 'chrome_liquid_3d' ? 0.85 : 0.15,
+    };
+    const bodyMat = new THREE.MeshStandardMaterial(matOpts);
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe8b894, wireframe: isWire, flatShading: isFlat });
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, wireframe: isWire, flatShading: isFlat });
+    const accMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), wireframe: isWire, flatShading: isFlat });
+
+    const useBox = slug === 'lego_style' || slug === 'voxel_minecraft';
+    const torsoGeo = useBox ? new THREE.BoxGeometry(0.9, 1.15, 0.5) : new THREE.CylinderGeometry(0.36, 0.44, 1.15, isFlat ? 6 : 16);
+    const torso = new THREE.Mesh(torsoGeo, bodyMat);
+    torso.position.y = 1.45;
+    group.add(torso);
+
+    const headGeo = useBox ? new THREE.BoxGeometry(0.62, 0.62, 0.62) : new THREE.SphereGeometry(0.36, isFlat ? 6 : 18, isFlat ? 5 : 14);
+    const head = new THREE.Mesh(headGeo, skinMat);
+    head.position.y = 2.42 + Math.sin(t * 2.5) * 0.03;
+    group.add(head);
+
+    const walk = pose === 'walk' ? Math.sin(t * 6.5) * 0.45 : 0;
+    const legGeo = useBox ? new THREE.BoxGeometry(0.32, 0.9, 0.32) : new THREE.CylinderGeometry(0.14, 0.13, 0.9, 10);
+    const lLeg = new THREE.Mesh(legGeo, legMat);
+    lLeg.position.set(-0.2, 0.45, walk * 0.35);
+    lLeg.rotation.x = walk;
+    const rLeg = new THREE.Mesh(legGeo, legMat);
+    rLeg.position.set(0.2, 0.45, -walk * 0.35);
+    rLeg.rotation.x = -walk;
+    group.add(lLeg, rLeg);
+
+    const armGeo = useBox ? new THREE.BoxGeometry(0.24, 0.85, 0.24) : new THREE.CylinderGeometry(0.11, 0.1, 0.85, 10);
+    const lArm = new THREE.Mesh(armGeo, bodyMat);
+    lArm.position.set(-0.56, 1.45, 0);
+    lArm.rotation.z = pose === 'celebrate' ? 2.4 : 0.22;
+    const rArm = new THREE.Mesh(armGeo, bodyMat);
+    rArm.position.set(0.56, pose === 'wave' || pose === 'point_up' || pose === 'celebrate' ? 1.85 : 1.45, 0);
+    rArm.rotation.z = pose === 'wave' ? -2.3 + Math.sin(t * 8) * 0.35 : (pose === 'point_up' || pose === 'celebrate' ? -2.5 : -0.22);
+    group.add(lArm, rArm);
+
+    const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), accMat);
+    badge.position.set(0, 1.55, 0.28);
+    badge.rotation.y = t * 1.5;
+    group.add(badge);
+
+    group.position.set(x, y, z);
+    group.rotation.y = rotY;
+    group.scale.setScalar(scale);
+    return group;
+  }
+
+  HELPERS.setupThreeLights = setupThreeLights;
+  HELPERS.buildThreeHuman = buildThreeHuman;
+
+  function drawFallbackThreeScene(THREE, threeScene, camera, threeRenderer, t, progress, style, sceneObj) {
+    setupThreeLights(THREE, threeScene, style, t);
+    const slug = style.slug || '';
+    const isWire = slug === 'wireframe_cyber' || slug === 'lidar_survey';
+
+    // Stylized 3D floor pedestal / island stage
+    const floorGeo = slug === 'low_poly_island' || slug === 'low_poly_3d'
+      ? new THREE.CylinderGeometry(4.2, 2.2, 0.8, 7)
+      : new THREE.BoxGeometry(8.5, 0.45, 5.5);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(style.surface || '#292524'),
+      flatShading: true,
+      wireframe: isWire,
+      roughness: 0.75,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.position.y = -0.3;
+    threeScene.add(floor);
+
+    // Floating background 3D geometric props
+    for (let i = 0; i < 6; i++) {
+      const orb = new THREE.Mesh(
+        i % 2 === 0 ? new THREE.IcosahedronGeometry(0.28, 0) : new THREE.OctahedronGeometry(0.24, 0),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(i % 2 === 0 ? style.accent : style.secondary), flatShading: true, wireframe: isWire })
+      );
+      const ang = t * 0.5 + i * 1.05;
+      orb.position.set(Math.cos(ang) * 3.4, 2.4 + Math.sin(t * 1.6 + i) * 0.45, Math.sin(ang) * 2.2 - 1.2);
+      orb.rotation.set(t, t * 0.7, 0);
+      threeScene.add(orb);
+    }
+
+    if (sceneObj.role === 'intro' || sceneObj.role === 'hook') {
+      const human = buildThreeHuman(THREE, { x: -1.1, y: 0, z: 0.4, scale: 1.05, rotY: 0.45, pose: 'point_up', color: style.primary, accent: style.accent, t, slug });
+      threeScene.add(human);
+      const docBlock = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 1.5, 0.14),
+        new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), flatShading: true, wireframe: isWire })
+      );
+      docBlock.position.set(1.15, 1.7 + Math.sin(t * 2.5) * 0.15, 0.2);
+      docBlock.rotation.y = -0.4 + Math.sin(t) * 0.25;
+      threeScene.add(docBlock);
+    } else if (sceneObj.role === 'what_happened' || sceneObj.role === 'study_setup') {
+      const researcher = buildThreeHuman(THREE, { x: -1.6, y: 0, z: 0.5, scale: 1.05, rotY: 0.6, pose: 'point_up', color: style.secondary, accent: style.accent, t, slug });
+      threeScene.add(researcher);
+      for (let i = 0; i < 3; i++) {
+        const p = buildThreeHuman(THREE, { x: 0.4 + i * 1.05, y: 0, z: -0.4 + (i % 2) * 0.7, scale: 0.82, rotY: -0.5, pose: 'walk', color: style.primary, accent: style.accent, t: t + i * 0.5, slug });
+        threeScene.add(p);
+      }
+    } else if (sceneObj.role === 'findings' || sceneObj.role === 'research') {
+      const leftH = buildThreeHuman(THREE, { x: -1.55, y: 0, z: 0.2, scale: 0.95, rotY: 0.35, pose: 'idle', color: '#64748B', accent: '#94A3B8', t, slug });
+      const rightH = buildThreeHuman(THREE, { x: 1.45, y: 0, z: 0.3, scale: 1.05, rotY: -0.35, pose: 'celebrate', color: style.primary, accent: style.accent, t, slug });
+      threeScene.add(leftH, rightH);
+      const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.9, 0.65), new THREE.MeshStandardMaterial({ color: 0x64748b, flatShading: true }));
+      bar1.position.set(-1.55, 0.45, -1.0);
+      const barH = 0.8 + Math.min(1, progress * 2.2) * 2.4;
+      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.65, barH, 0.65), new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), flatShading: true }));
+      bar2.position.set(1.45, barH / 2, -1.0);
+      threeScene.add(bar1, bar2);
+    } else if (sceneObj.role === 'takeaway' || sceneObj.role === 'confirmation') {
+      const speaker = buildThreeHuman(THREE, { x: -0.9, y: 0, z: 0.4, scale: 1.1, rotY: 0.3, pose: 'point_up', color: style.primary, accent: style.accent, t, slug });
+      const listener = buildThreeHuman(THREE, { x: 1.3, y: 0, z: 0.2, scale: 0.98, rotY: -0.45, pose: 'wave', color: style.secondary, accent: style.accent, t: t + 0.5, slug });
+      threeScene.add(speaker, listener);
+      const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), emissive: new THREE.Color(style.accent), emissiveIntensity: 0.45, flatShading: true }));
+      bulb.position.set(0.1, 3.35 + Math.sin(t * 2.5) * 0.14, 0.2);
+      bulb.rotation.y = t * 1.2;
+      threeScene.add(bulb);
+    } else {
+      const host = buildThreeHuman(THREE, { x: 0, y: 0, z: 0.5, scale: 1.18, rotY: Math.sin(t * 1.2) * 0.25, pose: 'wave', color: style.primary, accent: style.accent, t, slug });
+      threeScene.add(host);
+    }
+
+    // Smooth cinematic 3D camera orbit
+    camera.position.set(Math.sin(progress * Math.PI - 0.5) * 1.6, 2.35 + Math.sin(t * 0.8) * 0.12, 7.6 - progress * 0.6);
+    camera.lookAt(0, 1.4, 0);
+    threeRenderer.render(threeScene, camera);
+  }
+"""
+
+
 def build_animation_html(
     storyboard: VideoStoryboard,
     style: Dict[str, Any],
@@ -955,12 +1118,24 @@ def build_animation_html(
         t_cursor += dur
 
     harness_js = _build_scene_harness_js()
+    three_harness_js = _build_three_harness_js()
+    total_styles = storyboard.totalStyles
+    is_threejs = style.get("engine") == "threejs"
+    cdn_scripts = (
+        '<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>\n'
+        + (
+            '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>\n'
+            if is_threejs
+            else ""
+        )
+    )
 
     html_doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
 <title>Probit Day {storyboard.dayNumber} - {html.escape(style['name'])}</title>
+{cdn_scripts}
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
@@ -1073,10 +1248,11 @@ def build_animation_html(
 </head>
 <body>
   <canvas id="stage" width="1080" height="1920"></canvas>
+  <canvas id="three-stage" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;display:{'block' if is_threejs else 'none'};pointer-events:none;"></canvas>
   <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
   <div class="top-bar">
     <div class="pill brand-pill">PROBIT</div>
-    <div class="pill">Day {storyboard.dayNumber}/31 &bull; {html.escape(style['name'])}</div>
+    <div class="pill">Day {storyboard.dayNumber}/{total_styles} &bull; {html.escape(style['name'])}</div>
   </div>
   <div class="subtitle-zone">
     <div class="subtitle-line" id="subtitle-line"></div>
@@ -1087,16 +1263,34 @@ def build_animation_html(
   const STYLE = {json.dumps(style)};
   const SCENES = {json.dumps(timeline_data)};
   const TOTAL_DURATION = {round(total_duration, 3)};
+  const IS_THREEJS = {json.dumps(is_threejs)} && (typeof window.THREE !== 'undefined');
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
   const W = 1080, H = 1920;
 
+  let threeRenderer = null, threeCamera = null;
+  if (IS_THREEJS) {{
+    try {{
+      const threeCanvas = document.getElementById('three-stage');
+      threeRenderer = new THREE.WebGLRenderer({{ canvas: threeCanvas, antialias: true, alpha: true }});
+      threeRenderer.setSize(W, H, false);
+      threeCamera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+    }} catch (e) {{
+      console.warn('WebGL unavailable, using 2D Canvas fallback:', e);
+      threeRenderer = null;
+    }}
+  }}
+
   {harness_js}
+  {three_harness_js}
 
   // Compile custom AI-coded scene functions safely
   const COMPILED = SCENES.map((s) => {{
     if (!s.customCode) return null;
     try {{
+      if (IS_THREEJS && threeRenderer) {{
+        return new Function('THREE', 'scene', 'camera', 'renderer', 't', 'progress', 'style', 'helpers', s.customCode);
+      }}
       return new Function('ctx', 'W', 'H', 't', 'progress', 'style', 'helpers', s.customCode);
     }} catch (err) {{
       console.warn('Scene compile fallback:', err);
@@ -1136,7 +1330,23 @@ def build_animation_html(
 
     ctx.clearRect(0, 0, W, H);
     const fn = COMPILED[idx];
-    if (fn) {{
+
+    if (IS_THREEJS && threeRenderer) {{
+      // Draw styled sky/background gradient underneath transparent WebGL canvas
+      HELPERS.drawStyleBackdrop(ctx, W, H, localT, STYLE);
+      const threeScene = new THREE.Scene();
+      if (fn) {{
+        try {{
+          fn(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, HELPERS);
+          threeRenderer.render(threeScene, threeCamera);
+        }} catch (err) {{
+          COMPILED[idx] = null;
+          drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene);
+        }}
+      }} else {{
+        drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene);
+      }}
+    }} else if (fn) {{
       try {{
         fn(ctx, W, H, localT, progress, STYLE, HELPERS);
       }} catch (err) {{

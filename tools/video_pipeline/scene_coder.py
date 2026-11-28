@@ -79,21 +79,24 @@ def generate_scene_renderers(
             for s in storyboard.scenes
         ]
 
+        is_threejs = style.get("engine") == "threejs"
         skill_context = get_animation_skill_context(style)
         skill_block = f"\n{skill_context}\n" if skill_context else ""
 
-        prompt = f"""You are an elite 2D motion-graphics & procedural Canvas 2D artist (like the creators of viral Claude/Gemini coded animation reels).
-Write custom, expressive, FULL-SCREEN HTML5 Canvas 2D JavaScript animation code for each of the {num_scenes} scenes of this vertical 1080x1920 video.
-Apply Disney's 12 animation principles (anticipation, squash/stretch, follow-through, spring easing), smooth continuous camera motion (never static slides), and expressive character acting from the active skills below.
-{skill_block}
-ART STYLE TODAY:
-- Style Name: {style['name']} ({style['category']})
-- Art Direction: {style['art_direction']}
-- Palette: bg={style['bg']}, surface={style['surface']}, primary={style['primary']}, secondary={style['secondary']}, accent={style['accent']}, text={style['text']}
-
-SCENES TO ANIMATE:
-{json.dumps(scenes_spec, indent=2)}
-
+        if is_threejs:
+            engine_spec = """RENDERING ENGINE: THREE.JS WEBGL 3D (THREE r128 + GSAP available globally)
+AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
+- `THREE`: global Three.js library
+- `scene`: a clean THREE.Scene() ready for your 3D meshes & lights (reset automatically between scenes)
+- `camera`: THREE.PerspectiveCamera(45, 1080/1920, 0.1, 100) — animate camera.position & camera.lookAt(...)
+- `renderer`: THREE.WebGLRenderer (1080x1920)
+- `t`: local elapsed seconds in this scene (0.0 -> duration)
+- `progress`: normalized 0.0 -> 1.0 across this scene
+- `style`: object with `.slug, .bg, .surface, .primary, .secondary, .accent, .text`
+- `helpers`: `helpers.buildThreeHuman(THREE, { x, y, z, scale, rotY, pose, mood, color, accent, t, slug })` returns an articulated 3D human character Group; `helpers.setupThreeLights(THREE, scene, style, t)` sets up studio directional + rim lighting.
+Build expressive 3D environments (low-poly islands, cutaway rooms, voxel blocks, floating 3D props, pedestals, glowing orbs, smooth camera orbits) matching the style's art direction. Remember: renderer.render(scene, camera) is called automatically after your function!"""
+        else:
+            engine_spec = """RENDERING ENGINE: HTML5 CANVAS 2D (GSAP 3.12 available globally)
 AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
 - `ctx`: CanvasRenderingContext2D (1080 x 1920)
 - `W`: 1080, `H`: 1920
@@ -102,24 +105,37 @@ AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
 - `style`: object with `.slug, .bg, .surface, .primary, .secondary, .accent, .text`
 - `helpers`: rich art-style toolkit you SHOULD combine with your own custom Canvas artwork:
   - `helpers.drawStyleBackdrop(ctx, W, H, t, style)` -> draws authentic procedural art-style background, textures, folk/architectural borders, sky, hills/horizon. ALWAYS call this first!
-  - `helpers.drawHuman(ctx, {{ x, y, scale, facing, mood, pose, outfitColor, accentColor, t, style, prop }})`
+  - `helpers.drawHuman(ctx, { x, y, scale, facing, mood, pose, outfitColor, accentColor, t, style, prop })`
       * `x, y`: foot/ground position (e.g. x=540, y=1340; keep characters above y=1400 so lower-third subtitles stay clear!)
-      * `scale`: 0.7 to 1.6
-      * `facing`: 1 (right) or -1 (left)
+      * `scale`: 0.7 to 1.6, `facing`: 1 (right) or -1 (left)
       * `mood`: 'happy' | 'curious' | 'amazed' | 'skeptical' | 'confident'
       * `pose`: 'idle' | 'walk' | 'wave' | 'point_up' | 'phone' | 'think' | 'celebrate'
       * `prop`: 'none' | 'phone' | 'coffee' | 'bag' | 'megaphone' | 'heart' | 'laptop'
-  - `helpers.drawBubble(ctx, x, y, r, color, symbol, t)` -> animated floating chat/thought bubble with symbol ('?', 'heart', 'star', 'ai', 'bulb', 'dots')
-  - `helpers.drawStorefront(ctx, x, y, scale, style, t)` -> stylized brand shop/cafe building
-  - `helpers.drawBotOrb(ctx, x, y, r, style, t, friendly)` -> glowing animated AI chatbot face (friendly=true warm smiling, friendly=false cold robotic)
-  - `helpers.drawTrustMeter(ctx, x, y, w, h, ratio, style, label)` -> animated rising visual bar/meter (ratio 0..1)
-  - `helpers.drawParticles(ctx, W, H, t, color, shape, count)` -> floating atmospheric particles ('star' | 'heart' | 'dot' | 'petal')
+  - `helpers.drawBubble(ctx, x, y, r, color, symbol, t)`
+  - `helpers.drawStorefront(ctx, x, y, scale, style, t)`
+  - `helpers.drawBotOrb(ctx, x, y, r, style, t, friendly)`
+  - `helpers.drawTrustMeter(ctx, x, y, w, h, ratio, style, label)`
+  - `helpers.drawParticles(ctx, W, H, t, color, shape, count)`"""
+
+        prompt = f"""You are an elite 2D/3D motion-graphics & procedural artist (like the creators of viral Claude/Gemini coded animation reels).
+Write custom, expressive, FULL-SCREEN JavaScript animation code for each of the {num_scenes} scenes of this vertical 1080x1920 video.
+Apply Disney's 12 animation principles (anticipation, squash/stretch, follow-through, spring easing), smooth continuous camera motion (never static slides), and expressive character acting from the active skills below.
+{skill_block}
+ART STYLE TODAY:
+- Style Name: {style['name']} ({style['category']})
+- Engine: {style.get('engine', 'canvas2d')}
+- Art Direction: {style['art_direction']}
+- Palette: bg={style['bg']}, surface={style['surface']}, primary={style['primary']}, secondary={style['secondary']}, accent={style['accent']}, text={style['text']}
+
+SCENES TO ANIMATE:
+{json.dumps(scenes_spec, indent=2)}
+
+{engine_spec}
 
 STRICT VISUAL RULES:
-1. NEVER draw big text paragraphs or text cards! Subtitles are overlaid separately in the lower third (y=1420..1760). Keep main visual storytelling in y=240..1380!
-2. EVERY scene MUST include animated human figure(s) acting out the scene's `visualAction` + custom environment details (glowing arcs, connecting energy lines, props, sunlight/volumetric rays, brand icons, split-screen comparisons, subtle camera zoom/pan via `ctx.save(); ctx.translate(...); ctx.scale(...); ... ctx.restore()`).
-3. Make every scene feel genuinely alive with smooth continuous motion (`Math.sin`, `Math.cos`, easing curves) — never static!
-4. Keep code pure synchronous Canvas 2D JavaScript (no external images, no async, no DOM access).
+1. NEVER draw big text paragraphs or text cards! Subtitles are overlaid separately in the lower third.
+2. EVERY scene MUST include animated human figure(s) acting out the scene's `visualAction` + custom environment details and smooth continuous camera motion.
+3. Keep code pure synchronous JavaScript (no external images/textures, no async, no DOM access).
 
 Return ONLY valid JSON:
 {{

@@ -17,6 +17,7 @@ from typing import Any, Dict, List
 from pydantic import BaseModel, Field
 
 from tools.video_pipeline.skill_loader import get_script_skill_context
+from tools.video_pipeline.styles import ANIMATION_STYLES
 
 logger = logging.getLogger("probit.video.script")
 
@@ -43,7 +44,7 @@ class VideoStoryboard(BaseModel):
     styleIndex: int
     styleName: str
     dayNumber: int
-    totalStyles: int = 31
+    totalStyles: int = len(ANIMATION_STYLES)
     citation: str
     youtubeTitle: str
     captionDescription: str
@@ -134,6 +135,7 @@ def _build_fallback_storyboard(
     journal_phrase = f" Published in the {facts['journal']}." if facts["journal"] else ""
     intro_line = f"{year_phrase}{facts['researchers']} published a study on {title.rstrip('.!?').lower()}.{journal_phrase}"
 
+    total_styles = len(ANIMATION_STYLES)
     scenes = [
         StoryScene(
             sceneNumber=1,
@@ -141,7 +143,7 @@ def _build_fallback_storyboard(
             headline=title[:44],
             visualCue="human_chat",
             visualAction="A friendly presenter holds up a glowing research paper while expressive characters look on curiously.",
-            statCallout=facts["year"] or f"Day {day_number}/31",
+            statCallout=facts["year"] or f"Day {day_number}/{total_styles}",
             narration=_clip(intro_line, 240),
         ),
         StoryScene(
@@ -193,7 +195,7 @@ def _build_fallback_storyboard(
         captionDescription=(
             f"{title}\n\nBy {facts['authors']}"
             f"{' (' + facts['year'] + ')' if facts['year'] else ''}.\n"
-            f"Source: {citation}\nDay {day_number}/31 • {style['name']} Animation Style"
+            f"Source: {citation}\nDay {day_number}/{total_styles} • {style['name']} Animation Style"
         ),
         hashtags=["#MarketingScience", "#ConsumerPsychology", "#Shorts", "#Reels", "#Probit"],
         scenes=scenes,
@@ -224,6 +226,8 @@ def generate_storyboard(
         if concept.get(k)
     }
 
+    total_styles = len(ANIMATION_STYLES)
+    next_day = day_number + 1 if day_number < total_styles else 1
     skill_context = get_script_skill_context(style)
     skill_block = f"\n{skill_context}\n" if skill_context else ""
 
@@ -239,7 +243,7 @@ PAPER DATA (the ONLY facts you may use):
 - Study Details / Evidence: {concept.get('evidenceSummary')}
 - Takeaway: {concept.get('takeaway')}
 - Other fields: {json.dumps(extra_fields, default=str)[:1500]}
-- Animation style today: Day {day_number}/31 - {style['name']} ({style['category']})
+- Animation style today: Day {day_number}/{total_styles} - {style['name']} ({style['category']}, engine={style.get('engine', 'canvas2d')})
 
 MANDATORY FORMAT (SIMPLE, EVERYDAY ENGLISH — NO ACADEMIC JARGON):
 1. Scene 1 (role="intro"): Introduce the paper simply, say WHO did it (use "<first author> and colleagues" for 3+ authors, or "a team of researchers" if names are not given), and WHEN it was published (mention the year if given).
@@ -255,11 +259,11 @@ Return ONLY valid JSON:
   "captionDescription": "2-3 simple sentences naming the researchers, year, and source",
   "hashtags": ["#MarketingScience", "#ConsumerPsychology", "#Shorts", "#Reels", "#Probit"],
   "scenes": [
-    {{"sceneNumber": 1, "role": "intro", "headline": "...", "visualCue": "human_chat", "visualAction": "...", "statCallout": "{facts['year'] or f'Day {day_number}/31'}", "narration": "..."}},
+    {{"sceneNumber": 1, "role": "intro", "headline": "...", "visualCue": "human_chat", "visualAction": "...", "statCallout": "{facts['year'] or f'Day {day_number}/{total_styles}'}", "narration": "..."}},
     {{"sceneNumber": 2, "role": "what_happened", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "The Study", "narration": "..."}},
     {{"sceneNumber": 3, "role": "findings", "headline": "...", "visualCue": "experiment_lab", "visualAction": "...", "statCallout": "What Was Found", "narration": "..."}},
     {{"sceneNumber": 4, "role": "takeaway", "headline": "...", "visualCue": "lightbulb_action", "visualAction": "...", "statCallout": "Takeaway", "narration": "..."}},
-    {{"sceneNumber": 5, "role": "outro", "headline": "Follow for Day {day_number + 1 if day_number < 31 else 1}", "visualCue": "outro_wave", "visualAction": "...", "statCallout": "{style['name']}", "narration": "{STANDARD_OUTRO}"}}
+    {{"sceneNumber": 5, "role": "outro", "headline": "Follow for Day {next_day}", "visualCue": "outro_wave", "visualAction": "...", "statCallout": "{style['name']}", "narration": "{STANDARD_OUTRO}"}}
   ]
 }}"""
 

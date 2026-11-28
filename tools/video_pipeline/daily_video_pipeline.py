@@ -94,16 +94,20 @@ def run_daily_video_pipeline(
         concept = doc.to_dict() or {}
         concept["id"] = doc.id
 
-    # 2. Pick today's animation style (0..30 in strict order)
+    # 2. Pick today's animation style (0..len(ANIMATION_STYLES)-1 in shuffled sequence)
+    total_styles = len(ANIMATION_STYLES)
     state = _get_video_pipeline_state(storage)
     style_idx = (
         style_index_override
         if style_index_override is not None
         else int(state.get("currentStyleIndex", 0))
-    ) % len(ANIMATION_STYLES)
+    ) % total_styles
     style = get_style_by_index(style_idx)
     day_number = style_idx + 1
-    logger.info(f"Today's video: concept='{concept['id']}', Day {day_number}/31, Style='{style['name']}'")
+    logger.info(
+        f"Today's video: concept='{concept['id']}', Day {day_number}/{total_styles}, "
+        f"Style='{style['name']}' (engine={style.get('engine', 'canvas2d')})"
+    )
 
     # 3. Generate 60-second storyboard
     storyboard = generate_storyboard(concept, style, day_number=day_number, dry_run=dry_run)
@@ -179,7 +183,7 @@ def main():
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        print(f"Day {result['dayNumber']}/31 ({result['styleName']}) -> {result['artifactPath']}")
+        print(f"Day {result['dayNumber']}/{len(ANIMATION_STYLES)} ({result['styleName']}) -> {result['artifactPath']}")
         print(f"Next Style: {result['nextStyleName']}")
         print(f"YouTube: {result['youtube']['status']} | Instagram: {result['instagram']['status']}")
 
