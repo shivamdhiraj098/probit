@@ -20,7 +20,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from tools.video_pipeline.scene_coder import generate_scene_renderers, load_custom_story_html
+from tools.video_pipeline.scene_coder import generate_scene_renderers
 from tools.video_pipeline.script_generator import VideoStoryboard
 
 logger = logging.getLogger("probit.video.renderer")
@@ -99,73 +99,6 @@ def synthesize_voiceover(
         shutil.copyfile(scene_paths[0], full_audio)
 
     return full_audio, durations
-
-
-def mix_sound_design(
-    voiceover_path: Path,
-    scene_durations: List[float],
-    output_audio_path: Path,
-) -> Path:
-    """Layer a warm ambient music bed and crisp scene-cut chime SFX under the voiceover."""
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        return voiceover_path
-
-    total_dur = max(4.0, sum(scene_durations) + 0.5)
-    fade_out_start = max(0.5, total_dur - 1.5)
-
-    # Warm ambient Cmaj9 harmonic pad (gentle low-pass filtered bed at 7% volume)
-    pad_expr = (
-        "0.28*sin(2*PI*130.81*t)+0.22*sin(2*PI*196.00*t)"
-        "+0.18*sin(2*PI*246.94*t)+0.16*sin(2*PI*293.66*t)"
-    )
-
-    # Build subtle chime SFX pulses at each scene transition boundary
-    cut_times = []
-    cursor = 0.0
-    for d in scene_durations[:-1]:
-        cursor += d
-        cut_times.append(round(cursor, 2))
-
-    filter_parts = [
-        f"aevalsrc='{pad_expr}':d={total_dur:.2f}:s=44100,"
-        f"lowpass=f=520,afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_start:.2f}:d=1.5,volume=0.07[bed]"
-    ]
-    mix_inputs = ["[0:a]", "[bed]"]
-
-    for i, ct in enumerate(cut_times):
-        delay_ms = int(ct * 1000)
-        filter_parts.append(
-            f"sine=frequency=587.33:duration=0.28,"
-            f"afade=t=in:st=0:d=0.02,afade=t=out:st=0.05:d=0.22,"
-            f"volume=0.12,adelay={delay_ms}|{delay_ms}[sfx{i}]"
-        )
-        mix_inputs.append(f"[sfx{i}]")
-
-    filter_parts.append(
-        f"{''.join(mix_inputs)}amix=inputs={len(mix_inputs)}:duration=first:normalize=0[outa]"
-    )
-    filter_complex = ";".join(filter_parts)
-
-    try:
-        subprocess.run(
-            [
-                ffmpeg, "-y",
-                "-i", str(voiceover_path),
-                "-filter_complex", filter_complex,
-                "-map", "[outa]",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                str(output_audio_path),
-            ],
-            check=True,
-            capture_output=True,
-        )
-        logger.info(f"Mixed sound design (ambient pad + {len(cut_times)} transition cues) -> {output_audio_path}")
-        return output_audio_path
-    except Exception as exc:
-        logger.warning(f"Sound design mix failed ({exc}); falling back to clean voiceover.")
-        return voiceover_path
 
 
 def _build_scene_harness_js() -> str:
@@ -1134,21 +1067,15 @@ def render_video(
     output_mp4: Path,
     work_dir: Path,
     dry_run: bool = False,
-    episode_slug: Optional[str] = None,
 ) -> Path:
-    """Render the complete 1080x1920 MP4 video with hand-crafted animation, voiceover & sound design."""
+    """Render the complete 1080x1920 MP4 video with AI-coded character animation + voiceover."""
     work_dir.mkdir(parents=True, exist_ok=True)
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
 
-    custom_html = load_custom_story_html(episode_slug)
-    scene_js_bodies = generate_scene_renderers(
-        storyboard, style, dry_run=dry_run, episode_slug=episode_slug
-    )
+    # Generate custom AI-coded Canvas scene functions (or built-in character scenes in dry_run)
+    scene_js_bodies = generate_scene_renderers(storyboard, style, dry_run=dry_run)
 
     if dry_run:
-        if custom_html:
-            logger.info(f"[Dry-Run] Using bespoke episode HTML: {custom_html}")
-            return custom_html
         durations = [max(3.5, len(s.narration.split()) / 2.6) for s in storyboard.scenes]
         html_path = build_animation_html(
             storyboard,
@@ -1160,28 +1087,19 @@ def render_video(
         logger.info(f"[Dry-Run] Generated full-screen animated HTML5 preview at {html_path} (est. {sum(durations):.1f}s).")
         return html_path
 
-    # 1. Voiceover synthesis + procedural sound design (ambient bed + transition SFX)
-    raw_voiceover, scene_durations = synthesize_voiceover(storyboard, work_dir)
+    # 1. Voiceover synthesis
+    audio_path, scene_durations = synthesize_voiceover(storyboard, work_dir)
     total_duration = sum(scene_durations)
     logger.info(f"Synthesized voiceover ({total_duration:.1f}s across {len(scene_durations)} scenes).")
-    audio_path = mix_sound_design(raw_voiceover, scene_durations, work_dir / "master_audio.m4a")
 
-    # 2. Build styled full-screen 1080x1920 HTML5 Canvas animation (or use bespoke episode story.html)
-    if custom_html:
-        html_path = work_dir / "story.html"
-        content = custom_html.read_text(encoding="utf-8")
-        # Inject exact measured scene durations so bespoke HTML stays 100% locked to voiceover timing
-        inject = f"<script>window.__SCENE_DURATIONS__ = {json.dumps(scene_durations)};</script>\n"
-        content = content.replace("</head>", inject + "</head>", 1) if "</head>" in content else inject + content
-        html_path.write_text(content, encoding="utf-8")
-    else:
-        html_path = build_animation_html(
-            storyboard,
-            style,
-            scene_durations,
-            scene_js_bodies,
-            work_dir / "story.html",
-        )
+    # 2. Build styled full-screen 1080x1920 HTML5 Canvas animation
+    html_path = build_animation_html(
+        storyboard,
+        style,
+        scene_durations,
+        scene_js_bodies,
+        work_dir / "story.html",
+    )
 
     # 3. Record with Playwright Chromium
     from playwright.sync_api import sync_playwright

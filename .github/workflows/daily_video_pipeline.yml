@@ -17,11 +17,6 @@ on:
         required: false
         default: ''
         type: string
-      episode:
-        description: 'Optional hand-crafted episode folder slug (e.g. day02_warli)'
-        required: false
-        default: ''
-        type: string
 
 concurrency:
   group: daily-video-pipeline
@@ -78,9 +73,6 @@ jobs:
           fi
           if [ -n "${{ inputs.style_index }}" ]; then
             CMD_ARGS="$CMD_ARGS --style-index ${{ inputs.style_index }}"
-          fi
-          if [ -n "${{ inputs.episode }}" ]; then
-            CMD_ARGS="$CMD_ARGS --episode ${{ inputs.episode }}"
           fi
           python -m tools.video_pipeline.daily_video_pipeline $CMD_ARGS
 

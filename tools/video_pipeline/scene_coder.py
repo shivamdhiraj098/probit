@@ -1,45 +1,152 @@
-"""Hand-Crafted Scene Animation Code Loader for Probit 60-Second Videos.
+"""AI-Coded Full-Screen Canvas Scene Generator for Probit 60-Second Videos.
 
-Loads art-directed HTML5 Canvas / SVG / Three.js scene code directly from
-`tools/video_pipeline/episodes/<slug>/scenes.json` (or `story.html`), with zero
-automated external LLM API calls.
+Uses Gemini to write custom JavaScript HTML5 Canvas 2D animation code for each scene
+of the storyboard—featuring animated human figures, expressive poses, props, lighting,
+camera movement, and art-style environments—while providing a rich procedural helper
+library and rock-solid animated character fallbacks so zero frames ever break.
 """
 
 import json
 import logging
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+import os
+import re
+from typing import Any, Dict, List
 
-from tools.video_pipeline.script_generator import EPISODES_DIR, VideoStoryboard
+from tools.video_pipeline.script_generator import VideoStoryboard
 
 logger = logging.getLogger("probit.video.scene_coder")
 
 
-def load_custom_story_html(episode_slug: Optional[str]) -> Optional[Path]:
-    """Return path to a bespoke full-screen `story.html` if crafted for this episode."""
-    if not episode_slug:
-        return None
-    html_path = EPISODES_DIR / episode_slug / "story.html"
-    if html_path.is_file():
-        logger.info(f"Using bespoke hand-crafted story.html for episode '{episode_slug}'.")
-        return html_path
-    return None
+def _strip_code_fences(code: str) -> str:
+    text = (code or "").strip()
+    text = re.sub(r"^```(?:javascript|js)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def _is_safe_js_body(code: str) -> bool:
+    """Basic sanity check that generated JS body is non-empty and balanced enough to wrap."""
+    if not code or len(code) < 40:
+        return False
+    forbidden = ["fetch(", "XMLHttpRequest", "window.location", "document.cookie", "eval("]
+    if any(tok in code for tok in forbidden):
+        return False
+    # Check rough brace balance
+    if code.count("{") != code.count("}"):
+        return False
+    if code.count("(") != code.count(")"):
+        return False
+    return True
 
 
 def generate_scene_renderers(
     storyboard: VideoStoryboard,
     style: Dict[str, Any],
     dry_run: bool = False,
-    episode_slug: Optional[str] = None,
 ) -> List[str]:
-    """Load hand-crafted per-scene JS Canvas renderers from `episodes/<slug>/scenes.json` if present."""
-    num_scenes = len(storyboard.scenes)
-    if episode_slug:
-        scenes_file = EPISODES_DIR / episode_slug / "scenes.json"
-        if scenes_file.is_file():
-            raw = json.loads(scenes_file.read_text(encoding="utf-8"))
-            funcs = raw.get("sceneFunctions") or []
-            logger.info(f"Loaded {len(funcs)} hand-crafted Canvas scene(s) from {scenes_file}.")
-            return [funcs[i] if i < len(funcs) else "" for i in range(num_scenes)]
+    """Return a list of JavaScript function bodies (one per scene) with signature:
+    (ctx, W, H, t, progress, style, helpers) => { ... }
 
-    return [""] * num_scenes
+    Empty strings tell the HTML5 harness to invoke the built-in rich character animator
+    for that scene's role.
+    """
+    num_scenes = len(storyboard.scenes)
+    if dry_run:
+        logger.info("[Dry-Run] Using built-in rich procedural character scenes (no Gemini code-gen call).")
+        return [""] * num_scenes
+
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        logger.warning("GEMINI_API_KEY not found; using built-in rich character scenes.")
+        return [""] * num_scenes
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(api_key=api_key)
+
+        scenes_spec = [
+            {
+                "sceneNumber": s.sceneNumber,
+                "role": s.role,
+                "headline": s.headline,
+                "visualCue": s.visualCue,
+                "visualAction": s.visualAction,
+                "narration": s.narration,
+            }
+            for s in storyboard.scenes
+        ]
+
+        prompt = f"""You are an elite 2D motion-graphics & procedural Canvas 2D artist (like the creators of viral Claude/Gemini coded animation reels).
+Write custom, expressive, FULL-SCREEN HTML5 Canvas 2D JavaScript animation code for each of the {num_scenes} scenes of this vertical 1080x1920 video.
+
+ART STYLE TODAY:
+- Style Name: {style['name']} ({style['category']})
+- Art Direction: {style['art_direction']}
+- Palette: bg={style['bg']}, surface={style['surface']}, primary={style['primary']}, secondary={style['secondary']}, accent={style['accent']}, text={style['text']}
+
+SCENES TO ANIMATE:
+{json.dumps(scenes_spec, indent=2)}
+
+AVAILABLE ARGUMENTS IN EVERY SCENE FUNCTION BODY:
+- `ctx`: CanvasRenderingContext2D (1080 x 1920)
+- `W`: 1080, `H`: 1920
+- `t`: local elapsed seconds in this scene (0.0 -> duration)
+- `progress`: normalized 0.0 -> 1.0 progress across this scene
+- `style`: object with `.slug, .bg, .surface, .primary, .secondary, .accent, .text`
+- `helpers`: rich art-style toolkit you SHOULD combine with your own custom Canvas artwork:
+  - `helpers.drawStyleBackdrop(ctx, W, H, t, style)` -> draws authentic procedural art-style background, textures, folk/architectural borders, sky, hills/horizon. ALWAYS call this first!
+  - `helpers.drawHuman(ctx, {{ x, y, scale, facing, mood, pose, outfitColor, accentColor, t, style, prop }})`
+      * `x, y`: foot/ground position (e.g. x=540, y=1340; keep characters above y=1400 so lower-third subtitles stay clear!)
+      * `scale`: 0.7 to 1.6
+      * `facing`: 1 (right) or -1 (left)
+      * `mood`: 'happy' | 'curious' | 'amazed' | 'skeptical' | 'confident'
+      * `pose`: 'idle' | 'walk' | 'wave' | 'point_up' | 'phone' | 'think' | 'celebrate'
+      * `prop`: 'none' | 'phone' | 'coffee' | 'bag' | 'megaphone' | 'heart' | 'laptop'
+  - `helpers.drawBubble(ctx, x, y, r, color, symbol, t)` -> animated floating chat/thought bubble with symbol ('?', 'heart', 'star', 'ai', 'bulb', 'dots')
+  - `helpers.drawStorefront(ctx, x, y, scale, style, t)` -> stylized brand shop/cafe building
+  - `helpers.drawBotOrb(ctx, x, y, r, style, t, friendly)` -> glowing animated AI chatbot face (friendly=true warm smiling, friendly=false cold robotic)
+  - `helpers.drawTrustMeter(ctx, x, y, w, h, ratio, style, label)` -> animated rising visual bar/meter (ratio 0..1)
+  - `helpers.drawParticles(ctx, W, H, t, color, shape, count)` -> floating atmospheric particles ('star' | 'heart' | 'dot' | 'petal')
+
+STRICT VISUAL RULES:
+1. NEVER draw big text paragraphs or text cards! Subtitles are overlaid separately in the lower third (y=1420..1760). Keep main visual storytelling in y=240..1380!
+2. EVERY scene MUST include animated human figure(s) acting out the scene's `visualAction` + custom environment details (glowing arcs, connecting energy lines, props, sunlight/volumetric rays, brand icons, split-screen comparisons, subtle camera zoom/pan via `ctx.save(); ctx.translate(...); ctx.scale(...); ... ctx.restore()`).
+3. Make every scene feel genuinely alive with smooth continuous motion (`Math.sin`, `Math.cos`, easing curves) — never static!
+4. Keep code pure synchronous Canvas 2D JavaScript (no external images, no async, no DOM access).
+
+Return ONLY valid JSON:
+{{
+  "sceneFunctions": [
+    "// JS function body for scene 1...",
+    "// JS function body for scene 2...",
+    ...
+  ]
+}}"""
+
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                temperature=0.55,
+            ),
+        )
+        raw = json.loads(response.text)
+        funcs = raw.get("sceneFunctions") or []
+        validated: List[str] = []
+        for idx in range(num_scenes):
+            body = _strip_code_fences(funcs[idx]) if idx < len(funcs) and isinstance(funcs[idx], str) else ""
+            if _is_safe_js_body(body):
+                validated.append(body)
+            else:
+                logger.warning(f"Scene {idx + 1} generated JS failed safety/syntax check; using rich built-in character scene.")
+                validated.append("")
+        logger.info(
+            f"Generated AI-coded Canvas animations for {sum(1 for x in validated if x)}/{num_scenes} scene(s) in '{style['name']}' style."
+        )
+        return validated
+    except Exception as exc:
+        logger.warning(f"AI scene coding failed ({exc}); using built-in rich character scenes.")
+        return [""] * num_scenes
