@@ -59,7 +59,7 @@ def generate_scene_renderers(
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key, http_options={"timeout": 60000})
+        client = genai.Client(api_key=api_key, http_options={"timeout": 120000})
 
         scenes_spec = []
         for i, s in enumerate(storyboard.scenes):
@@ -80,13 +80,16 @@ def generate_scene_renderers(
         skill_block = f"\n{skill_context}\n" if skill_context else ""
 
         if is_threejs:
-            engine_spec = """RENDERING ENGINE: THREE.JS WEBGL 3D (THREE r128 + GSAP available)
+            engine_spec = """RENDERING ENGINE: THREE.JS WEBGL 3D (THREE r147 + HDR Studio EnvMap pre-attached to `scene.environment` + GSAP available)
 ARGUMENTS IN EVERY BEAT FUNCTION BODY:
-- `THREE`, `scene` (fresh THREE.Scene), `camera`, `renderer`, `t` (local sec), `progress` (0..1), `style`, `helpers`, `cues`
+- `THREE`, `scene` (fresh THREE.Scene with studio envMap), `camera` (pre-positioned at (0, 1.9, 8.2) looking at (0, 1.1, 0)), `renderer`, `t` (local sec), `progress` (0..1), `style`, `helpers`, `cues`
 - `cues` is an array of `{ triggerWord, label, sfx, triggerTime, active, age }` (where `active = t >= triggerTime`, `age = Math.max(0, t - triggerTime)`).
-- `helpers.setupThreeLights(THREE, scene, style, t)`
-- `helpers.buildThreeHuman(THREE, { x, y, z, scale, rotY, pose, color, accent, t, slug })`
-Pop 3D meshes/characters/symbols in using `helpers.springPop(cue.age)` at the exact `cue.active` moment!"""
+- ALWAYS call `helpers.setupThreeLights(THREE, scene, style, t)` FIRST!
+- ALWAYS use `helpers.createStyleMaterial(THREE, style, colorHex)` for your 3D meshes so Glass & Refraction 3D gets real refractive crystal glass, Chrome gets liquid metal, Low Poly gets flat shading, etc.!
+- `helpers.buildThreeHuman(THREE, { x, y, z, scale, rotY, pose, color, accent, t, slug: style.slug })`
+- Keep 3D subjects nicely framed in x=-2.2..2.2, y=0..3.0, z=-1.5..1.5.
+- Pop 3D meshes/prisms/characters/symbols in using `helpers.springPop(cue.age)` at the exact `cue.active` moment!
+- NEVER reference `ctx` or call 2D helpers (`drawCuePop`, `drawHuman`, `drawStyleBackdrop`) in Three.js beats — 2D cue badges are automatically overlaid on top!"""
         else:
             engine_spec = """RENDERING ENGINE: HTML5 CANVAS 2D (GSAP 3.12 available)
 ARGUMENTS IN EVERY BEAT FUNCTION BODY:

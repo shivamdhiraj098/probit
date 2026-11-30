@@ -27,6 +27,12 @@ from tools.video_pipeline.script_generator import VideoStoryboard
 logger = logging.getLogger("probit.video.renderer")
 
 DEFAULT_VOICE = "en-US-AndrewNeural"
+FALLBACK_VOICES = [
+    "en-US-AndrewNeural",
+    "en-US-BrianNeural",
+    "en-US-GuyNeural",
+    "en-GB-RyanNeural",
+]
 
 
 def _get_audio_duration(audio_path: Path) -> float:
@@ -53,27 +59,45 @@ async def _synthesize_scene_audio_with_words(
     output_path: Path,
     voice: str = DEFAULT_VOICE,
 ) -> List[Dict[str, Any]]:
-    """Synthesize MP3 via edge-tts and capture exact millisecond WordBoundary timestamps."""
+    """Synthesize MP3 via edge-tts with retry & voice fallback, capturing exact millisecond WordBoundary timestamps."""
     import edge_tts
 
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate="+6%")
-    word_timings: List[Dict[str, Any]] = []
-    with open(output_path, "wb") as f:
-        async for chunk in communicate.stream():
-            ctype = chunk.get("type")
-            if ctype == "audio":
-                f.write(chunk["data"])
-            elif ctype == "WordBoundary":
-                start_s = float(chunk.get("offset", 0)) / 10_000_000.0
-                dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
-                w = str(chunk.get("text", "")).strip()
-                if w:
-                    word_timings.append({
-                        "word": w,
-                        "start": round(start_s, 3),
-                        "end": round(start_s + max(0.08, dur_s), 3),
-                    })
-    return word_timings
+    voices_to_try = [voice] + [v for v in FALLBACK_VOICES if v != voice]
+    last_exc: Optional[Exception] = None
+
+    for v_idx, active_voice in enumerate(voices_to_try):
+        attempts = 3 if v_idx == 0 else 2
+        for attempt in range(1, attempts + 1):
+            try:
+                communicate = edge_tts.Communicate(text=text, voice=active_voice, rate="+6%")
+                word_timings: List[Dict[str, Any]] = []
+                audio_bytes = bytearray()
+                async for chunk in communicate.stream():
+                    ctype = chunk.get("type")
+                    if ctype == "audio":
+                        audio_bytes.extend(chunk["data"])
+                    elif ctype == "WordBoundary":
+                        start_s = float(chunk.get("offset", 0)) / 10_000_000.0
+                        dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
+                        w = str(chunk.get("text", "")).strip()
+                        if w:
+                            word_timings.append({
+                                "word": w,
+                                "start": round(start_s, 3),
+                                "end": round(start_s + max(0.08, dur_s), 3),
+                            })
+                if len(audio_bytes) < 256:
+                    raise RuntimeError("edge-tts returned empty audio buffer")
+                output_path.write_bytes(bytes(audio_bytes))
+                return word_timings
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    f"edge-tts failed (voice={active_voice}, attempt {attempt}/{attempts}): {exc}"
+                )
+                await asyncio.sleep(1.5 * attempt)
+
+    raise RuntimeError(f"edge-tts failed across all voices/retries: {last_exc}")
 
 
 def _estimate_word_timings(text: str, duration: float) -> List[Dict[str, Any]]:
@@ -551,9 +575,202 @@ def _build_scene_harness_js() -> str:
           ctx.closePath();
           ctx.fill();
         }
+      } else if (slug === 'glass_product' || slug === 'chrome_liquid_3d' || slug === 'cgi_motion' || slug === 'marble_museum_3d') {
+        // Dark Studio Refractive / Caustic Backdrop (gives 3D glass & chrome vivid highlights to refract)
+        const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.36, 40, W * 0.5, H * 0.5, H * 0.72);
+        bgGrad.addColorStop(0, style.surface);
+        bgGrad.addColorStop(0.55, style.bg);
+        bgGrad.addColorStop(1, '#02040A');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Diagonal refracting prismatic light shafts
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        for (let b = 0; b < 5; b++) {
+          const bx = 140 + b * 220 + Math.sin(t * 0.7 + b) * 70;
+          const beamGrad = ctx.createLinearGradient(bx - 160, 0, bx + 260, H);
+          const col = b % 3 === 0 ? style.primary : (b % 3 === 1 ? style.accent : style.secondary);
+          beamGrad.addColorStop(0, 'rgba(0,0,0,0)');
+          beamGrad.addColorStop(0.45, col + '38');
+          beamGrad.addColorStop(0.55, '#FFFFFF24');
+          beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(bx - 90, 0);
+          ctx.lineTo(bx + 70, 0);
+          ctx.lineTo(bx + 340, H);
+          ctx.lineTo(bx + 150, H);
+          ctx.closePath();
+          ctx.fill();
+        }
+        // Soft studio bokeh caustic discs
+        for (let k = 0; k < 10; k++) {
+          const cx = ((k * 197 + t * (16 + k * 3)) % (W + 200)) - 100;
+          const cy = 280 + ((k * 173) % 1080) + Math.sin(t * 1.1 + k) * 28;
+          const cr = 34 + (k % 4) * 26;
+          const bk = ctx.createRadialGradient(cx, cy, 2, cx, cy, cr);
+          bk.addColorStop(0, (k % 2 === 0 ? style.primary : style.accent) + '44');
+          bk.addColorStop(0.7, (k % 2 === 0 ? style.secondary : style.primary) + '14');
+          bk.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = bk;
+          ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        // Glossy reflective dark studio horizon plane
+        const floorGrad = ctx.createLinearGradient(0, 1280, 0, H);
+        floorGrad.addColorStop(0, style.primary + '22');
+        floorGrad.addColorStop(0.2, 'rgba(8,14,28,0.82)');
+        floorGrad.addColorStop(1, '#02040A');
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, 1280, W, H - 1280);
+        ctx.strokeStyle = style.primary + '55';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, 1280); ctx.lineTo(W, 1280); ctx.stroke();
+      } else if (slug === 'impasto_oil' || slug === 'oil_pastel' || slug === 'watercolour' || slug === 'retro_gouache' || slug === 'pen_and_wash') {
+        // Swirling thick Van Gogh / Impasto directional brushstroke sky & pigment dabs
+        for (let i = 0; i < 65; i++) {
+          const sx = (i * 173) % W;
+          const sy = 120 + ((i * 97) % 1240);
+          const ang = Math.sin(sx * 0.006 + t * 0.4) * 0.8 + Math.cos(sy * 0.006) * 0.5;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(ang);
+          ctx.fillStyle = (i % 3 === 0 ? style.primary : i % 3 === 1 ? style.secondary : style.accent) + '3A';
+          ctx.beginPath();
+          ctx.roundRect(-58, -12, 116, 24, 12);
+          ctx.fill();
+          ctx.restore();
+        }
+        // Swirling impasto vortices
+        for (let v = 0; v < 3; v++) {
+          const vx = 240 + v * 310;
+          const vy = 420 + (v % 2) * 210;
+          ctx.strokeStyle = (v === 1 ? style.accent : style.primary) + '66';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (let a = 0; a < 14; a += 0.3) {
+            const r = a * 9.5;
+            const px = vx + Math.cos(a + t * 0.35 + v) * r;
+            const py = vy + Math.sin(a + t * 0.35 + v) * r;
+            if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+        }
+      } else if (slug === 'vhs_synthwave' || slug === 'neon_noir' || slug === 'synth_mountain_3d' || slug === 'wireframe_cyber' || slug === 'lidar_survey' || slug === 'hologram_hud' || slug === 'glow_sketch') {
+        // Neon cyber perspective horizon grid + glowing sun + scanlines
+        const horizonY = 1080;
+        const sunGrad = ctx.createLinearGradient(0, 320, 0, 740);
+        sunGrad.addColorStop(0, style.accent);
+        sunGrad.addColorStop(1, style.primary);
+        ctx.fillStyle = sunGrad;
+        ctx.beginPath(); ctx.arc(W / 2, 540, 200, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = style.bg;
+        for (let s = 0; s < 6; s++) {
+          ctx.fillRect(W / 2 - 210, 560 + s * 28, 420, 6 + s * 2);
+        }
+        // Perspective neon floor grid
+        ctx.strokeStyle = style.secondary + '66';
+        ctx.lineWidth = 2.5;
+        for (let i = -10; i <= 10; i++) {
+          ctx.beginPath(); ctx.moveTo(W / 2 + i * 32, horizonY); ctx.lineTo(W / 2 + i * 240, H); ctx.stroke();
+        }
+        for (let j = 0; j < 12; j++) {
+          const p = ((j + (t * 1.4) % 1) / 12);
+          const gy = horizonY + p * p * (H - horizonY);
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+      } else if (slug === 'stained_glass' || slug === 'stained_mosaic') {
+        // Luminous leaded stained-glass mosaic polygons
+        const cols = 6, rows = 10;
+        const cw = W / cols, ch = H / rows;
+        const palette = [style.primary, style.secondary, style.accent, style.surface];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            ctx.fillStyle = palette[(r * 3 + c * 5) % palette.length] + '44';
+            ctx.strokeStyle = '#05070B';
+            ctx.lineWidth = 9;
+            ctx.fillRect(c * cw, r * ch, cw, ch);
+            ctx.strokeRect(c * cw, r * ch, cw, ch);
+          }
+        }
+      } else if (slug === 'chalkboard' || slug === 'whiteboard' || slug === 'notepad_doodle' || slug === 'math_diagram' || slug === 'dan_koe' || slug === 'graphite_sketch') {
+        // Classroom / Editorial board or ruled notebook / 3B1B math axes
+        if (slug === 'notepad_doodle') {
+          ctx.strokeStyle = '#93C5FD88';
+          ctx.lineWidth = 2;
+          for (let y = 120; y < H; y += 54) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+          }
+          ctx.strokeStyle = '#EF444488';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(132, 0); ctx.lineTo(132, H); ctx.stroke();
+        } else if (slug === 'math_diagram') {
+          ctx.strokeStyle = style.primary + '22';
+          ctx.lineWidth = 1.5;
+          for (let x = 0; x <= W; x += 72) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+          for (let y = 0; y <= H; y += 72) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+          ctx.strokeStyle = style.primary + '88';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(80, 960); ctx.lineTo(W - 80, 960); ctx.moveTo(W / 2, 260); ctx.lineTo(W / 2, 1460); ctx.stroke();
+        } else {
+          ctx.strokeStyle = style.primary + '44';
+          ctx.lineWidth = 18;
+          ctx.strokeRect(20, 20, W - 40, H - 40);
+        }
+      } else if (slug === 'kurzgesagt' || slug === 'cosmic_orrery_3d') {
+        // Deep space glowing ringed planets & orbital arcs
+        ctx.strokeStyle = style.primary + '33';
+        ctx.lineWidth = 3;
+        for (let r = 220; r <= 680; r += 140) {
+          ctx.beginPath(); ctx.ellipse(W / 2, 760, r, r * 0.42, -0.25, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = style.secondary;
+        ctx.beginPath(); ctx.arc(820, 420, 78, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = style.accent;
+        ctx.beginPath(); ctx.arc(210, 610, 44, 0, Math.PI * 2); ctx.fill();
+      } else if (slug === 'art_deco' || slug === 'bauhaus' || slug === 'bauhaus_neon' || slug === 'swiss_poster' || slug === 'memphis_80s' || slug === 'uk_mod_60s') {
+        // Bold modernist geometric / Art Deco sunbeams & stepped frame
+        ctx.save();
+        ctx.translate(W / 2, 760);
+        for (let i = 0; i < 16; i++) {
+          ctx.rotate(Math.PI / 8);
+          ctx.strokeStyle = style.primary + '38';
+          ctx.lineWidth = 4;
+          ctx.beginPath(); ctx.moveTo(120, 0); ctx.lineTo(820, 0); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = style.primary + 'AA';
+        ctx.lineWidth = 8;
+        ctx.strokeRect(36, 36, W - 72, H - 72);
+        ctx.strokeStyle = style.accent + '88';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(56, 56, W - 112, H - 112);
+      } else if (slug === 'circuit_pcb' || slug === 'pixel_art' || slug === 'terminal_ascii') {
+        // Glowing PCB traces / retro CRT scanlines
+        ctx.strokeStyle = style.primary + '44';
+        ctx.lineWidth = 4;
+        for (let i = 0; i < 12; i++) {
+          const y = 180 + i * 130;
+          ctx.beginPath();
+          ctx.moveTo(0, y); ctx.lineTo(220 + (i % 3) * 90, y);
+          ctx.lineTo(280 + (i % 3) * 90, y + 40); ctx.lineTo(W, y + 40);
+          ctx.stroke();
+          ctx.fillStyle = style.accent;
+          ctx.beginPath(); ctx.arc(280 + (i % 3) * 90, y + 40, 8, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (style.engine === 'threejs') {
+        // Clean studio cyclorama gradient for all other 3D styles (no generic 2D clouds/hills!)
+        const cyc = ctx.createRadialGradient(W * 0.5, H * 0.38, 60, W * 0.5, H * 0.55, H * 0.72);
+        cyc.addColorStop(0, style.surface);
+        cyc.addColorStop(0.65, style.bg);
+        cyc.addColorStop(1, '#04060C');
+        ctx.fillStyle = cyc;
+        ctx.fillRect(0, 0, W, H);
       } else {
-        // Layered Paper Cut-out / Painterly / Modern Parallax Hills & Drifting Clouds
-        // Soft clouds
+        // Layered Paper Cut-out / Folk / Storybook Parallax Hills & Drifting Clouds
         ctx.fillStyle = style.text + '18';
         for (let i = 0; i < 4; i++) {
           const cx = ((i * 340 + t * (18 + i * 6)) % (W + 300)) - 150;
@@ -564,7 +781,6 @@ def _build_scene_harness_js() -> str:
           ctx.arc(cx + 105, cy, 50, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Layered hills with soft craft paper shadow
         ctx.shadowColor = 'rgba(0,0,0,0.22)';
         ctx.shadowBlur = 24;
         ctx.shadowOffsetY = -8;
@@ -1074,16 +1290,146 @@ def _build_scene_harness_js() -> str:
 
 
 def _build_three_harness_js() -> str:
-    """Three.js 3D WebGL stage, articulated 3D human builder, and 3D scene fallbacks."""
+    """Three.js 3D WebGL stage, studio PMREM envMap, PBR glass/chrome/style materials, and 3D fallbacks."""
     return r"""
+  function buildStudioEnvMap(THREE, renderer, style) {
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(style.bg || '#080D1A');
+      const panels = [
+        { pos: [0, 8, 0], rot: [Math.PI / 2, 0, 0], size: [14, 14], color: 0xffffff, intensity: 4.0 },
+        { pos: [-8, 3, 2], rot: [0, Math.PI / 2, 0], size: [10, 8], color: new THREE.Color(style.primary || '#38BDF8'), intensity: 3.5 },
+        { pos: [8, 2, -2], rot: [0, -Math.PI / 2, 0], size: [10, 8], color: new THREE.Color(style.accent || '#A78BFA'), intensity: 3.5 },
+        { pos: [0, 3, -9], rot: [0, 0, 0], size: [16, 10], color: new THREE.Color(style.secondary || '#E0F2FE'), intensity: 2.2 },
+        { pos: [0, -6, 0], rot: [-Math.PI / 2, 0, 0], size: [16, 16], color: 0x111827, intensity: 1.0 },
+      ];
+      panels.forEach((p) => {
+        const mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.size[0], p.size[1]),
+          new THREE.MeshBasicMaterial({ color: p.color, side: THREE.DoubleSide })
+        );
+        mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
+        mesh.rotation.set(p.rot[0], p.rot[1], p.rot[2]);
+        envScene.add(mesh);
+      });
+      const rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      envScene.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) o.material.dispose();
+      });
+      return rt.texture;
+    } catch (e) {
+      console.warn('PMREM studio envMap unavailable:', e);
+      return null;
+    }
+  }
+
+  function createStyleMaterial(THREE, style, colorHex, extraOpts) {
+    const slug = (style && style.slug) || '';
+    const col = new THREE.Color(colorHex || (style && style.primary) || '#38BDF8');
+    const opts = extraOpts || {};
+    if (slug === 'glass_product') {
+      return new THREE.MeshPhysicalMaterial({
+        color: col,
+        transmission: opts.transmission !== undefined ? opts.transmission : 0.86,
+        opacity: 1.0,
+        transparent: true,
+        roughness: opts.roughness !== undefined ? opts.roughness : 0.04,
+        metalness: 0.02,
+        ior: 1.52,
+        thickness: 1.6,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        envMapIntensity: 2.4,
+        reflectivity: 1.0,
+        ...opts,
+      });
+    }
+    if (slug === 'chrome_liquid_3d') {
+      return new THREE.MeshPhysicalMaterial({
+        color: col,
+        metalness: 1.0,
+        roughness: 0.06,
+        clearcoat: 1.0,
+        envMapIntensity: 2.2,
+        ...opts,
+      });
+    }
+    if (slug === 'wireframe_cyber' || slug === 'lidar_survey') {
+      return new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: 0.9,
+        wireframe: true,
+        roughness: 0.3,
+        ...opts,
+      });
+    }
+    if (slug === 'lego_style') {
+      return new THREE.MeshPhysicalMaterial({
+        color: col,
+        roughness: 0.14,
+        metalness: 0.05,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.1,
+        ...opts,
+      });
+    }
+    const isFlat = slug === 'low_poly_3d' || slug === 'low_poly_island' || slug === 'origami_3d' || slug === 'synth_mountain_3d';
+    const isClay = slug === 'claymation' || slug === 'wooden_toy_3d' || slug === 'architectural_white_3d' || slug === 'marble_museum_3d';
+    return new THREE.MeshStandardMaterial({
+      color: col,
+      flatShading: isFlat,
+      roughness: isClay ? 0.84 : 0.42,
+      metalness: slug === 'cgi_motion' ? 0.45 : 0.12,
+      envMapIntensity: 1.3,
+      ...opts,
+    });
+  }
+
   function setupThreeLights(THREE, scene, style, t) {
-    scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-    const key = new THREE.DirectionalLight(0xfff5e4, 1.15);
-    key.position.set(5 + Math.sin(t * 0.5) * 1.5, 9, 6);
+    if (window.__studioEnvMap && !scene.environment) {
+      scene.environment = window.__studioEnvMap;
+    }
+    const slug = (style && style.slug) || '';
+    scene.add(new THREE.AmbientLight(0xffffff, slug === 'glass_product' ? 0.45 : 0.6));
+
+    const key = new THREE.DirectionalLight(0xfff8ee, slug === 'glass_product' ? 1.8 : 1.25);
+    key.position.set(5 + Math.sin(t * 0.7) * 2.2, 9, 7);
     scene.add(key);
-    const rim = new THREE.DirectionalLight(new THREE.Color(style.accent || '#38BDF8'), 0.85);
-    rim.position.set(-6, 4, -5);
+
+    const rim = new THREE.DirectionalLight(new THREE.Color((style && style.accent) || '#A78BFA'), 1.35);
+    rim.position.set(-6, 5, -5);
     scene.add(rim);
+
+    // Sweeping studio point lights create moving specular refractions across glass & chrome
+    const p1 = new THREE.PointLight(new THREE.Color((style && style.primary) || '#38BDF8'), 2.6, 22);
+    p1.position.set(Math.cos(t * 1.1) * 4.5, 3.2 + Math.sin(t * 0.8) * 0.8, 3.5);
+    scene.add(p1);
+
+    const p2 = new THREE.PointLight(new THREE.Color((style && style.accent) || '#E0F2FE'), 2.2, 22);
+    p2.position.set(Math.sin(t * 0.9) * -4.5, 1.5, -2.5);
+    scene.add(p2);
+
+    // Subtle glass-studio backdrop prism ring so every Glass & Refraction beat feels luminous & physical
+    if (slug === 'glass_product') {
+      const haloRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.85, 0.09, 24, 64),
+        createStyleMaterial(THREE, style, style.secondary || '#E0F2FE', { transmission: 0.92, ior: 1.6 })
+      );
+      haloRing.position.set(0, 1.5, -2.4);
+      haloRing.rotation.set(0.35 + Math.sin(t * 0.6) * 0.18, t * 0.45, 0.2);
+      scene.add(haloRing);
+
+      const coreOrb = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.42, 2),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(style.primary || '#38BDF8'), transparent: true, opacity: 0.55 })
+      );
+      coreOrb.position.set(Math.cos(t * 0.8) * 2.1, 2.8 + Math.sin(t * 1.1) * 0.35, -3.2);
+      scene.add(coreOrb);
+    }
   }
 
   function buildThreeHuman(THREE, opts) {
@@ -1093,36 +1439,33 @@ def _build_three_harness_js() -> str:
       t = 0, slug = '',
     } = opts || {};
     const group = new THREE.Group();
-    const isWire = slug === 'wireframe_cyber' || slug === 'lidar_survey';
+    const fakeStyle = { slug, primary: color, accent };
     const isFlat = slug === 'low_poly_3d' || slug === 'low_poly_island' || slug === 'origami_3d';
     const isGlass = slug === 'glass_product';
-    const matOpts = {
-      color: new THREE.Color(color),
-      wireframe: isWire,
-      flatShading: isFlat,
-      transparent: isGlass,
-      opacity: isGlass ? 0.72 : 1.0,
-      roughness: isGlass ? 0.1 : 0.65,
-      metalness: slug === 'chrome_liquid_3d' ? 0.85 : 0.15,
-    };
-    const bodyMat = new THREE.MeshStandardMaterial(matOpts);
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe8b894, wireframe: isWire, flatShading: isFlat });
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, wireframe: isWire, flatShading: isFlat });
-    const accMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), wireframe: isWire, flatShading: isFlat });
+    const bodyMat = createStyleMaterial(THREE, fakeStyle, color);
+    const skinMat = isGlass
+      ? createStyleMaterial(THREE, fakeStyle, '#E0F2FE', { transmission: 0.9, roughness: 0.03 })
+      : createStyleMaterial(THREE, fakeStyle, '#E8B894');
+    const legMat = isGlass
+      ? createStyleMaterial(THREE, fakeStyle, '#0EA5E9', { transmission: 0.78 })
+      : createStyleMaterial(THREE, fakeStyle, '#1E293B');
+    const accMat = isGlass
+      ? new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), emissive: new THREE.Color(accent), emissiveIntensity: 0.75, roughness: 0.15 })
+      : createStyleMaterial(THREE, fakeStyle, accent);
 
     const useBox = slug === 'lego_style' || slug === 'voxel_minecraft';
-    const torsoGeo = useBox ? new THREE.BoxGeometry(0.9, 1.15, 0.5) : new THREE.CylinderGeometry(0.36, 0.44, 1.15, isFlat ? 6 : 16);
+    const torsoGeo = useBox ? new THREE.BoxGeometry(0.9, 1.15, 0.5) : new THREE.CylinderGeometry(0.36, 0.44, 1.15, isFlat ? 6 : 24);
     const torso = new THREE.Mesh(torsoGeo, bodyMat);
     torso.position.y = 1.45;
     group.add(torso);
 
-    const headGeo = useBox ? new THREE.BoxGeometry(0.62, 0.62, 0.62) : new THREE.SphereGeometry(0.36, isFlat ? 6 : 18, isFlat ? 5 : 14);
+    const headGeo = useBox ? new THREE.BoxGeometry(0.62, 0.62, 0.62) : new THREE.SphereGeometry(0.38, isFlat ? 6 : 28, isFlat ? 5 : 22);
     const head = new THREE.Mesh(headGeo, skinMat);
     head.position.y = 2.42 + Math.sin(t * 2.5) * 0.03;
     group.add(head);
 
     const walk = pose === 'walk' ? Math.sin(t * 6.5) * 0.45 : 0;
-    const legGeo = useBox ? new THREE.BoxGeometry(0.32, 0.9, 0.32) : new THREE.CylinderGeometry(0.14, 0.13, 0.9, 10);
+    const legGeo = useBox ? new THREE.BoxGeometry(0.32, 0.9, 0.32) : new THREE.CylinderGeometry(0.14, 0.13, 0.9, 16);
     const lLeg = new THREE.Mesh(legGeo, legMat);
     lLeg.position.set(-0.2, 0.45, walk * 0.35);
     lLeg.rotation.x = walk;
@@ -1131,7 +1474,7 @@ def _build_three_harness_js() -> str:
     rLeg.rotation.x = -walk;
     group.add(lLeg, rLeg);
 
-    const armGeo = useBox ? new THREE.BoxGeometry(0.24, 0.85, 0.24) : new THREE.CylinderGeometry(0.11, 0.1, 0.85, 10);
+    const armGeo = useBox ? new THREE.BoxGeometry(0.24, 0.85, 0.24) : new THREE.CylinderGeometry(0.11, 0.1, 0.85, 16);
     const lArm = new THREE.Mesh(armGeo, bodyMat);
     lArm.position.set(-0.56, 1.45, 0);
     lArm.rotation.z = pose === 'celebrate' ? 2.4 : 0.22;
@@ -1140,8 +1483,8 @@ def _build_three_harness_js() -> str:
     rArm.rotation.z = pose === 'wave' ? -2.3 + Math.sin(t * 8) * 0.35 : (pose === 'point_up' || pose === 'celebrate' ? -2.5 : -0.22);
     group.add(lArm, rArm);
 
-    const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), accMat);
-    badge.position.set(0, 1.55, 0.28);
+    const badge = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), accMat);
+    badge.position.set(0, 1.55, 0.32);
     badge.rotation.y = t * 1.5;
     group.add(badge);
 
@@ -1151,50 +1494,78 @@ def _build_three_harness_js() -> str:
     return group;
   }
 
+  function disposeThreeScene(scene) {
+    scene.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m && m.dispose());
+        else obj.material.dispose();
+      }
+    });
+  }
+
   HELPERS.setupThreeLights = setupThreeLights;
   HELPERS.buildThreeHuman = buildThreeHuman;
+  HELPERS.createStyleMaterial = createStyleMaterial;
 
-  function drawFallbackThreeScene(THREE, threeScene, camera, threeRenderer, t, progress, style, sceneObj) {
+  // Safe helpers passed to Three.js beats so accidentally calling a 2D helper never crashes WebGL!
+  const THREE_HELPERS = {
+    ...HELPERS,
+    drawStyleBackdrop: () => {},
+    drawCuePop: () => {},
+    drawHuman: () => {},
+    drawCrowd: () => {},
+    drawCrossMark: () => {},
+    drawCheckMark: () => {},
+    drawBubble: () => {},
+    drawBotOrb: () => {},
+    drawStorefront: () => {},
+    drawTrustMeter: () => {},
+    drawParticles: () => {},
+  };
+
+  function drawFallbackThreeScene(THREE, threeScene, camera, threeRenderer, t, progress, style, sceneObj, cues) {
     setupThreeLights(THREE, threeScene, style, t);
     const slug = style.slug || '';
-    const isWire = slug === 'wireframe_cyber' || slug === 'lidar_survey';
+    const isGlass = slug === 'glass_product';
+    const cueList = cues || [];
 
-    // Stylized 3D floor pedestal / island stage
-    const floorGeo = slug === 'low_poly_island' || slug === 'low_poly_3d'
-      ? new THREE.CylinderGeometry(4.2, 2.2, 0.8, 7)
-      : new THREE.BoxGeometry(8.5, 0.45, 5.5);
-    const floorMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(style.surface || '#292524'),
-      flatShading: true,
-      wireframe: isWire,
-      roughness: 0.75,
-    });
+    // Stylized 3D floor pedestal / refractive glass plinth
+    const floorGeo = isGlass
+      ? new THREE.CylinderGeometry(3.2, 3.45, 0.38, 48)
+      : (slug === 'low_poly_island' || slug === 'low_poly_3d'
+          ? new THREE.CylinderGeometry(4.2, 2.2, 0.8, 7)
+          : new THREE.BoxGeometry(8.5, 0.45, 5.5));
+    const floorMat = createStyleMaterial(THREE, style, isGlass ? '#38BDF8' : (style.surface || '#292524'), isGlass ? { transmission: 0.72, roughness: 0.08 } : {});
     const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.y = -0.3;
+    floor.position.y = -0.25;
     threeScene.add(floor);
 
-    // Floating background 3D geometric props
+    // Floating background 3D crystal / geometric props
     for (let i = 0; i < 6; i++) {
+      const geo = isGlass
+        ? (i % 3 === 0 ? new THREE.SphereGeometry(0.42, 32, 32) : i % 3 === 1 ? new THREE.TorusKnotGeometry(0.32, 0.11, 48, 12) : new THREE.OctahedronGeometry(0.4, 0))
+        : (i % 2 === 0 ? new THREE.IcosahedronGeometry(0.32, 0) : new THREE.OctahedronGeometry(0.28, 0));
       const orb = new THREE.Mesh(
-        i % 2 === 0 ? new THREE.IcosahedronGeometry(0.28, 0) : new THREE.OctahedronGeometry(0.24, 0),
-        new THREE.MeshStandardMaterial({ color: new THREE.Color(i % 2 === 0 ? style.accent : style.secondary), flatShading: true, wireframe: isWire })
+        geo,
+        createStyleMaterial(THREE, style, i % 2 === 0 ? style.accent : style.primary)
       );
-      const ang = t * 0.5 + i * 1.05;
-      orb.position.set(Math.cos(ang) * 3.4, 2.4 + Math.sin(t * 1.6 + i) * 0.45, Math.sin(ang) * 2.2 - 1.2);
-      orb.rotation.set(t, t * 0.7, 0);
+      const ang = t * 0.55 + i * 1.05;
+      orb.position.set(Math.cos(ang) * 3.1, 2.2 + Math.sin(t * 1.6 + i) * 0.45, Math.sin(ang) * 2.0 - 1.1);
+      orb.rotation.set(t * 0.8, t * 0.6, i * 0.5);
       threeScene.add(orb);
     }
 
     if (sceneObj.role === 'intro' || sceneObj.role === 'hook') {
       const human = buildThreeHuman(THREE, { x: -1.1, y: 0, z: 0.4, scale: 1.05, rotY: 0.45, pose: 'point_up', color: style.primary, accent: style.accent, t, slug });
       threeScene.add(human);
-      const docBlock = new THREE.Mesh(
-        new THREE.BoxGeometry(1.1, 1.5, 0.14),
-        new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), flatShading: true, wireframe: isWire })
+      const prism = new THREE.Mesh(
+        isGlass ? new THREE.TorusKnotGeometry(0.72, 0.24, 64, 16) : new THREE.BoxGeometry(1.1, 1.5, 0.22),
+        createStyleMaterial(THREE, style, style.secondary || style.accent)
       );
-      docBlock.position.set(1.15, 1.7 + Math.sin(t * 2.5) * 0.15, 0.2);
-      docBlock.rotation.y = -0.4 + Math.sin(t) * 0.25;
-      threeScene.add(docBlock);
+      prism.position.set(1.15, 1.75 + Math.sin(t * 2.2) * 0.16, 0.2);
+      prism.rotation.set(t * 0.6, t * 0.9, 0.2);
+      threeScene.add(prism);
     } else if (sceneObj.role === 'what_happened' || sceneObj.role === 'study_setup') {
       const researcher = buildThreeHuman(THREE, { x: -1.6, y: 0, z: 0.5, scale: 1.05, rotY: 0.6, pose: 'point_up', color: style.secondary, accent: style.accent, t, slug });
       threeScene.add(researcher);
@@ -1206,18 +1577,18 @@ def _build_three_harness_js() -> str:
       const leftH = buildThreeHuman(THREE, { x: -1.55, y: 0, z: 0.2, scale: 0.95, rotY: 0.35, pose: 'idle', color: '#64748B', accent: '#94A3B8', t, slug });
       const rightH = buildThreeHuman(THREE, { x: 1.45, y: 0, z: 0.3, scale: 1.05, rotY: -0.35, pose: 'celebrate', color: style.primary, accent: style.accent, t, slug });
       threeScene.add(leftH, rightH);
-      const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.9, 0.65), new THREE.MeshStandardMaterial({ color: 0x64748b, flatShading: true }));
-      bar1.position.set(-1.55, 0.45, -1.0);
-      const barH = 0.8 + Math.min(1, progress * 2.2) * 2.4;
-      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.65, barH, 0.65), new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), flatShading: true }));
+      const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.95, 0.68), createStyleMaterial(THREE, style, '#64748B'));
+      bar1.position.set(-1.55, 0.48, -1.0);
+      const barH = 0.85 + Math.min(1, progress * 2.2) * 2.5;
+      const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.68, barH, 0.68), createStyleMaterial(THREE, style, style.accent));
       bar2.position.set(1.45, barH / 2, -1.0);
       threeScene.add(bar1, bar2);
     } else if (sceneObj.role === 'takeaway' || sceneObj.role === 'confirmation') {
       const speaker = buildThreeHuman(THREE, { x: -0.9, y: 0, z: 0.4, scale: 1.1, rotY: 0.3, pose: 'point_up', color: style.primary, accent: style.accent, t, slug });
       const listener = buildThreeHuman(THREE, { x: 1.3, y: 0, z: 0.2, scale: 0.98, rotY: -0.45, pose: 'wave', color: style.secondary, accent: style.accent, t: t + 0.5, slug });
       threeScene.add(speaker, listener);
-      const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.58, 1), new THREE.MeshStandardMaterial({ color: new THREE.Color(style.accent), emissive: new THREE.Color(style.accent), emissiveIntensity: 0.45, flatShading: true }));
-      bulb.position.set(0.1, 3.35 + Math.sin(t * 2.5) * 0.14, 0.2);
+      const bulb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62, 2), createStyleMaterial(THREE, style, style.accent));
+      bulb.position.set(0.1, 3.25 + Math.sin(t * 2.5) * 0.14, 0.2);
       bulb.rotation.y = t * 1.2;
       threeScene.add(bulb);
     } else {
@@ -1225,9 +1596,21 @@ def _build_three_harness_js() -> str:
       threeScene.add(host);
     }
 
+    // Pop 3D crystal cue orbs on exact word-synced cue timestamps
+    cueList.forEach((c, idx) => {
+      if (!c.active) return;
+      const sc = HELPERS.springPop(c.age);
+      const col = c.sfx === 'cross' ? '#EF4444' : (c.sfx === 'ding' ? '#22C55E' : style.accent);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), createStyleMaterial(THREE, style, col));
+      gem.position.set((idx - (cueList.length - 1) / 2) * 1.4, 3.35, 0.8);
+      gem.scale.setScalar(sc);
+      gem.rotation.y = t * 2.2 + idx;
+      threeScene.add(gem);
+    });
+
     // Smooth cinematic 3D camera orbit
-    camera.position.set(Math.sin(progress * Math.PI - 0.5) * 1.6, 2.35 + Math.sin(t * 0.8) * 0.12, 7.6 - progress * 0.6);
-    camera.lookAt(0, 1.4, 0);
+    camera.position.set(Math.sin(progress * Math.PI - 0.5) * 1.5, 2.25 + Math.sin(t * 0.8) * 0.12, 7.6 - progress * 0.55);
+    camera.lookAt(0, 1.35, 0);
     threeRenderer.render(threeScene, camera);
   }
 """
@@ -1272,7 +1655,8 @@ def build_animation_html(
     cdn_scripts = (
         '<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>\n'
         + (
-            '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>\n'
+            '<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.147.0/three.min.js" '
+            'onerror="var s=document.createElement(\'script\');s.src=\'https://unpkg.com/three@0.147.0/build/three.min.js\';document.head.appendChild(s);"></script>\n'
             if is_threejs
             else ""
         )
@@ -1418,7 +1802,8 @@ def build_animation_html(
 </head>
 <body>
   <canvas id="stage" width="1080" height="1920"></canvas>
-  <canvas id="three-stage" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;display:{'block' if is_threejs else 'none'};pointer-events:none;"></canvas>
+  <canvas id="three-stage" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;display:{'block' if is_threejs else 'none'};pointer-events:none;z-index:4;"></canvas>
+  <canvas id="overlay-stage" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;display:{'block' if is_threejs else 'none'};pointer-events:none;z-index:8;"></canvas>
   <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
   <div class="top-bar">
     <div class="pill brand-pill">PROBIT</div>
@@ -1434,30 +1819,59 @@ def build_animation_html(
   const STYLE = {json.dumps(style)};
   const SCENES = {json.dumps(timeline_data)};
   const TOTAL_DURATION = {round(total_duration, 3)};
-  const IS_THREEJS = {json.dumps(is_threejs)} && (typeof window.THREE !== 'undefined');
+  const WANT_THREEJS = {json.dumps(is_threejs)};
+  const IS_THREEJS = WANT_THREEJS && (typeof window.THREE !== 'undefined');
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
+  const overlayCanvas = document.getElementById('overlay-stage');
+  const overlayCtx = overlayCanvas ? overlayCanvas.getContext('2d') : null;
   const W = 1080, H = 1920;
 
-  let threeRenderer = null, threeCamera = null;
-  if (IS_THREEJS) {{
-    try {{
-      const threeCanvas = document.getElementById('three-stage');
-      threeRenderer = new THREE.WebGLRenderer({{ canvas: threeCanvas, antialias: true, alpha: true }});
-      threeRenderer.setSize(W, H, false);
-      threeCamera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
-    }} catch (e) {{
-      console.warn('WebGL unavailable, using 2D Canvas fallback:', e);
-      threeRenderer = null;
-    }}
-  }}
+  window.__renderStats = {{
+    wantThreeJS: WANT_THREEJS,
+    threeLoaded: typeof window.THREE !== 'undefined',
+    webglReady: false,
+    customFrames: 0,
+    fallbackFrames: 0,
+    errors: [],
+  }};
 
   {harness_js}
   {three_harness_js}
 
-  // Compile custom AI-coded scene functions safely (now receiving word-synced `cues`)
+  let threeRenderer = null, threeCamera = null;
+  window.__studioEnvMap = null;
+  if (IS_THREEJS) {{
+    try {{
+      const threeCanvas = document.getElementById('three-stage');
+      threeRenderer = new THREE.WebGLRenderer({{ canvas: threeCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' }});
+      threeRenderer.setSize(W, H, false);
+      threeRenderer.setPixelRatio(1);
+      if (THREE.ACESFilmicToneMapping) {{
+        threeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+        threeRenderer.toneMappingExposure = 1.25;
+      }}
+      if (THREE.sRGBEncoding) {{
+        threeRenderer.outputEncoding = THREE.sRGBEncoding;
+      }}
+      threeCamera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
+      threeCamera.position.set(0, 1.85, 8.2);
+      threeCamera.lookAt(0, 1.15, 0);
+      window.__studioEnvMap = buildStudioEnvMap(THREE, threeRenderer, STYLE);
+      window.__renderStats.webglReady = true;
+    }} catch (e) {{
+      console.warn('WebGL unavailable, using 2D Canvas fallback:', e);
+      window.__renderStats.errors.push('WebGL init: ' + String(e));
+      threeRenderer = null;
+    }}
+  }} else if (WANT_THREEJS) {{
+    window.__renderStats.errors.push('Three.js script failed to load');
+  }}
+
+  // Compile custom AI-coded scene functions safely (never compile Three.js code as 2D Canvas!)
   const COMPILED = SCENES.map((s) => {{
     if (!s.customCode) return null;
+    if (WANT_THREEJS && !(IS_THREEJS && threeRenderer)) return null;
     try {{
       if (IS_THREEJS && threeRenderer) {{
         return new Function('THREE', 'scene', 'camera', 'renderer', 't', 'progress', 'style', 'helpers', 'cues', s.customCode);
@@ -1465,6 +1879,7 @@ def build_animation_html(
       return new Function('ctx', 'W', 'H', 't', 'progress', 'style', 'helpers', 'cues', s.customCode);
     }} catch (err) {{
       console.warn('Scene compile fallback:', err);
+      window.__renderStats.errors.push('Compile beat ' + s.sceneNumber + ': ' + String(err));
       return null;
     }}
   }});
@@ -1528,38 +1943,66 @@ def build_animation_html(
     }}));
 
     ctx.clearRect(0, 0, W, H);
+    if (overlayCtx) overlayCtx.clearRect(0, 0, W, H);
     const fn = COMPILED[idx];
 
     if (IS_THREEJS && threeRenderer) {{
       HELPERS.drawStyleBackdrop(ctx, W, H, localT, STYLE);
       const threeScene = new THREE.Scene();
+      if (window.__studioEnvMap) threeScene.environment = window.__studioEnvMap;
+      // Always pre-position camera nicely so AI beats don't sit inside camera at (0,0,0)
+      threeCamera.position.set(Math.sin(progress * Math.PI - 0.5) * 1.15, 1.9 + Math.sin(localT * 0.7) * 0.1, 8.2 - progress * 0.45);
+      threeCamera.lookAt(0, 1.1, 0);
+
       if (fn) {{
         try {{
-          fn(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, HELPERS, liveCues);
+          fn(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, THREE_HELPERS, liveCues);
           threeRenderer.render(threeScene, threeCamera);
+          window.__renderStats.customFrames++;
         }} catch (err) {{
+          console.warn('Three.js beat runtime fallback:', err);
+          if (window.__renderStats.errors.length < 20) {{
+            window.__renderStats.errors.push('Beat ' + scene.sceneNumber + ': ' + String(err));
+          }}
           COMPILED[idx] = null;
-          drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene);
+          disposeThreeScene(threeScene);
+          const fbScene = new THREE.Scene();
+          if (window.__studioEnvMap) fbScene.environment = window.__studioEnvMap;
+          drawFallbackThreeScene(THREE, fbScene, threeCamera, threeRenderer, localT, progress, STYLE, scene, liveCues);
+          disposeThreeScene(fbScene);
+          window.__renderStats.fallbackFrames++;
         }}
       }} else {{
-        drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene);
+        drawFallbackThreeScene(THREE, threeScene, threeCamera, threeRenderer, localT, progress, STYLE, scene, liveCues);
+        window.__renderStats.fallbackFrames++;
       }}
-      // Overlay 2D word-synced pop badges/crosses cleanly over 3D canvas
-      liveCues.forEach((c, i) => HELPERS.drawCuePop(ctx, 270 + (i % 3) * 270, 560, c, localT, STYLE));
+      disposeThreeScene(threeScene);
+      // Overlay 2D word-synced pop badges/crosses cleanly ABOVE the 3D WebGL canvas
+      if (overlayCtx) {{
+        liveCues.forEach((c, i) => HELPERS.drawCuePop(overlayCtx, 270 + (i % 3) * 270, 520, c, localT, STYLE));
+      }}
     }} else if (fn) {{
       try {{
         fn(ctx, W, H, localT, progress, STYLE, HELPERS, liveCues);
+        window.__renderStats.customFrames++;
       }} catch (err) {{
+        console.warn('2D beat runtime fallback:', err);
+        if (window.__renderStats.errors.length < 20) {{
+          window.__renderStats.errors.push('Beat ' + scene.sceneNumber + ': ' + String(err));
+        }}
         COMPILED[idx] = null;
         drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene, liveCues);
+        window.__renderStats.fallbackFrames++;
       }}
     }} else {{
       drawFallbackCharacterScene(ctx, W, H, localT, progress, STYLE, scene, liveCues);
+      window.__renderStats.fallbackFrames++;
     }}
 
     if (localT < 0.14) {{
-      ctx.fillStyle = `rgba(0,0,0,${{(1 - localT / 0.14) * 0.32}})`;
-      ctx.fillRect(0, 0, W, H);
+      const fadeCtx = (IS_THREEJS && overlayCtx) ? overlayCtx : ctx;
+      fadeCtx.fillStyle = `rgba(0,0,0,${{(1 - localT / 0.14) * 0.32}})`;
+      fadeCtx.fillRect(0, 0, W, H);
     }}
 
     updateSubtitles(scene, localT);
@@ -1651,22 +2094,46 @@ def render_video(
         beat_timings=beat_timings,
     )
 
-    # 3. Record with Playwright Chromium
+    # 5. Record with Playwright Chromium (with SwiftShader software WebGL enabled for Three.js 3D!)
     from playwright.sync_api import sync_playwright
 
     raw_video_dir = work_dir / "pw_video"
     raw_video_dir.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(
+            headless=True,
+            args=[
+                "--use-gl=angle",
+                "--use-angle=swiftshader",
+                "--enable-webgl",
+                "--ignore-gpu-blocklist",
+                "--enable-unsafe-swiftshader",
+                "--disable-gpu-sandbox",
+                "--no-sandbox",
+            ],
+        )
         context = browser.new_context(
             viewport={"width": 1080, "height": 1920},
             record_video_dir=str(raw_video_dir),
             record_video_size={"width": 1080, "height": 1920},
         )
         page = context.new_page()
-        page.goto(html_path.resolve().as_uri(), wait_until="load")
+        page.on(
+            "pageerror",
+            lambda err: logger.warning(f"Playwright pageerror: {err}"),
+        )
+        page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
         page.wait_for_timeout(int((total_duration + 0.8) * 1000))
+        try:
+            stats = page.evaluate("() => window.__renderStats || {}")
+            logger.info(f"Playwright render stats: {json.dumps(stats)}")
+            if stats.get("wantThreeJS") and not stats.get("webglReady"):
+                logger.warning(
+                    "Three.js 3D style requested but WebGL did not initialize! Check Chromium SwiftShader flags."
+                )
+        except Exception as stat_exc:
+            logger.warning(f"Could not read __renderStats: {stat_exc}")
         raw_webm = Path(page.video.path())
         context.close()
         browser.close()
