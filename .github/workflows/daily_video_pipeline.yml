@@ -1,8 +1,11 @@
 name: Daily 60s Research Video & Social Publish
 
 on:
+  workflow_run:
+    workflows: ["Daily Concept Rotation"]
+    types: [completed]
   schedule:
-    - cron: '0 5 * * *' # 10:30 AM IST daily
+    - cron: '17 4 * * *' # 09:47 AM IST daily (off-peak minute to avoid :00 GitHub cron delays)
   workflow_dispatch:
     inputs:
       dry_run:

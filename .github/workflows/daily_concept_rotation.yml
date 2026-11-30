@@ -2,7 +2,7 @@ name: Daily Concept Rotation
 
 on:
   schedule:
-    - cron: '0 0 * * *'
+    - cron: '13 0 * * *' # 05:43 AM IST daily (off-peak minute to avoid :00 GitHub cron delays)
   workflow_dispatch:
     inputs:
       target_date:

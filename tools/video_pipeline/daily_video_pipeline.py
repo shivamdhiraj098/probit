@@ -49,11 +49,13 @@ def _advance_video_pipeline_state(
     next_index: int,
     last_concept_id: str,
     last_style_name: str,
+    run_date: str,
 ) -> None:
     payload = {
         "currentStyleIndex": next_index % len(ANIMATION_STYLES),
         "lastConceptId": last_concept_id,
         "lastStyleName": last_style_name,
+        "lastRunDate": run_date,
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }
     if storage.dry_run:
@@ -67,11 +69,23 @@ def run_daily_video_pipeline(
     style_index_override: Optional[int] = None,
     output_dir: str = "output/videos",
     skip_publish: bool = False,
+    force: bool = False,
 ) -> Dict[str, Any]:
     """Execute the daily 60-second video generation and publishing pipeline."""
     now = datetime.now(timezone.utc)
     date_slug = now.strftime("%Y-%m-%d")
     storage = IngestionStorage(dry_run=dry_run)
+
+    state = _get_video_pipeline_state(storage)
+    if not dry_run and not force and state.get("lastRunDate") == date_slug:
+        logger.info(f"Idempotent skip: Today's video was already published for '{date_slug}'.")
+        return {
+            "date": date_slug,
+            "mode": "live",
+            "status": "skipped_already_published_today",
+            "lastConceptId": state.get("lastConceptId"),
+            "lastStyleName": state.get("lastStyleName"),
+        }
 
     # 1. Fetch Today's concept
     if dry_run:
@@ -96,7 +110,6 @@ def run_daily_video_pipeline(
 
     # 2. Pick today's animation style (0..len(ANIMATION_STYLES)-1 in shuffled sequence)
     total_styles = len(ANIMATION_STYLES)
-    state = _get_video_pipeline_state(storage)
     style_idx = (
         style_index_override
         if style_index_override is not None
@@ -147,6 +160,7 @@ def run_daily_video_pipeline(
             next_index=(style_idx + 1) % len(ANIMATION_STYLES),
             last_concept_id=concept["id"],
             last_style_name=style["name"],
+            run_date=date_slug,
         )
 
     return {
@@ -170,6 +184,7 @@ def main():
     parser.add_argument("--style-index", type=int, default=None, help="Override style index (0..30)")
     parser.add_argument("--output-dir", type=str, default="output/videos", help="Output directory for videos")
     parser.add_argument("--skip-publish", action="store_true", help="Render video without uploading to social platforms")
+    parser.add_argument("--force", action="store_true", help="Force render/publish even if already published today")
     parser.add_argument("--json", action="store_true", help="Print JSON result")
     args = parser.parse_args()
 
@@ -178,10 +193,13 @@ def main():
         style_index_override=args.style_index,
         output_dir=args.output_dir,
         skip_publish=args.skip_publish,
+        force=args.force,
     )
 
     if args.json:
         print(json.dumps(result, indent=2))
+    elif result.get("status") == "skipped_already_published_today":
+        print(f"Skipped: already published today ({result['date']}) -> {result.get('lastStyleName')}")
     else:
         print(f"Day {result['dayNumber']}/{len(ANIMATION_STYLES)} ({result['styleName']}) -> {result['artifactPath']}")
         print(f"Next Style: {result['nextStyleName']}")

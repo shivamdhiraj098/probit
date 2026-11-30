@@ -26,10 +26,9 @@ logger = logging.getLogger("probit.video.script")
 
 STANDARD_OUTRO = "Follow for more videos like this."
 SCRIPT_MODELS = [
+    "gemini-3.6-flash",
     "gemini-3.8-flash",
     "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
 ]
 
@@ -371,7 +370,7 @@ Return ONLY valid JSON:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options={"timeout": 60000})
     except Exception as exc:
         logger.warning(f"Gemini client unavailable ({exc}); using deterministic 12-beat fallback.")
         return _build_fallback_storyboard(concept, style, day_number)

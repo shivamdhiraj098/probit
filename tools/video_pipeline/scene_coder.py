@@ -59,7 +59,7 @@ def generate_scene_renderers(
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key)
+        client = genai.Client(api_key=api_key, http_options={"timeout": 60000})
 
         scenes_spec = []
         for i, s in enumerate(storyboard.scenes):
@@ -136,10 +136,9 @@ Return ONLY valid JSON:
 
         raw = None
         for model_id in (
+            "gemini-3.6-flash",
             "gemini-3.8-flash",
             "gemini-3.7-flash",
-            "gemini-3.6-flash",
-            "gemini-2.5-flash",
             "gemini-3.5-flash-lite",
         ):
             try:
