@@ -14,10 +14,15 @@ on:
         default: false
         type: boolean
       style_index:
-        description: 'Optional style index override (0-30, blank for automatic next style)'
+        description: 'Optional style index override (0-99, blank for automatic next style)'
         required: false
         default: ''
         type: string
+      force:
+        description: 'Force regenerate & publish even if already published today'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: daily-video-pipeline
@@ -75,6 +80,9 @@ jobs:
           fi
           if [ -n "${{ inputs.style_index }}" ]; then
             CMD_ARGS="$CMD_ARGS --style-index ${{ inputs.style_index }}"
+          fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            CMD_ARGS="$CMD_ARGS --force"
           fi
           python -m tools.video_pipeline.daily_video_pipeline $CMD_ARGS
 
