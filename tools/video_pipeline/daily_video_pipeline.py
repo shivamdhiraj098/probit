@@ -15,6 +15,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 import logging
+import os
 from pathlib import Path
 import sys
 from typing import Any, Dict, Optional
@@ -22,6 +23,8 @@ from typing import Any, Dict, Optional
 from tools.research_ingestion.config import load_env
 from tools.research_ingestion.storage import IngestionStorage
 from tools.video_pipeline.publishers.instagram import publish_to_instagram_reels
+from tools.video_pipeline.publishers.make_webhook import publish_to_make_webhook
+from tools.video_pipeline.publishers.video_host import upload_video_for_social
 from tools.video_pipeline.publishers.youtube import publish_to_youtube_shorts
 from tools.video_pipeline.renderer import render_video
 from tools.video_pipeline.script_generator import generate_storyboard
@@ -135,9 +138,10 @@ def run_daily_video_pipeline(
     meta_path = work_dir / "storyboard.json"
     meta_path.write_text(storyboard.model_dump_json(indent=2), encoding="utf-8")
 
-    # 5. Publish to YouTube Shorts & Instagram Reels
+    # 5. Publish to YouTube Shorts, Instagram Reels & LinkedIn
     yt_result: Dict[str, Any] = {"platform": "youtube", "status": "skipped_by_flag"}
     ig_result: Dict[str, Any] = {"platform": "instagram", "status": "skipped_by_flag"}
+    make_result: Dict[str, Any] = {"platform": "instagram_and_linkedin", "status": "skipped_by_flag"}
     if not skip_publish:
         full_caption = f"{storyboard.captionDescription}\n\n{' '.join(storyboard.hashtags)}"
         yt_result = publish_to_youtube_shorts(
@@ -147,8 +151,34 @@ def run_daily_video_pipeline(
             tags=storyboard.hashtags,
             dry_run=dry_run,
         )
+
+        # Upload MP4 to temporary public HTTPS host if Instagram/Make.com is configured
+        public_video_url = None
+        if not dry_run and (
+            os.environ.get("MAKE_SOCIAL_WEBHOOK_URL") or os.environ.get("INSTAGRAM_ACCESS_TOKEN")
+        ):
+            public_video_url = upload_video_for_social(artifact_path)
+
+        linkedin_text = (
+            f"{storyboard.title}\n\n"
+            f"{storyboard.captionDescription}\n\n"
+            f"Watch the 60-second animated breakdown: {yt_result.get('url') or public_video_url or ''}\n\n"
+            f"#MarketingResearch #ConsumerPsychology #MarketingStrategy #Probit"
+        ).strip()
+
+        make_result = publish_to_make_webhook(
+            video_url=public_video_url,
+            title=storyboard.title,
+            caption=full_caption,
+            linkedin_text=linkedin_text,
+            youtube_url=yt_result.get("url"),
+            day_number=day_number,
+            style_name=style["name"],
+            dry_run=dry_run,
+        )
+
         ig_result = publish_to_instagram_reels(
-            public_video_url=None,  # Wire Firebase Storage public URL when IG secrets are added
+            public_video_url=public_video_url,
             caption=full_caption,
             dry_run=dry_run,
         )
@@ -175,6 +205,7 @@ def run_daily_video_pipeline(
         "storyboardPath": str(meta_path),
         "youtube": yt_result,
         "instagram": ig_result,
+        "makeSocialWebhook": make_result,
     }
 
 
