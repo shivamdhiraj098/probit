@@ -748,6 +748,44 @@ def _build_scene_harness_js() -> str:
         ctx.strokeStyle = style.accent + '88';
         ctx.lineWidth = 3;
         ctx.strokeRect(56, 56, W - 112, H - 112);
+      } else if (slug === 'risograph' || slug === 'silkscreen' || slug === 'vox_collage' || slug === 'polaroid_scrapbook' || slug === 'woodcut' || slug === 'linocut' || slug === 'cyanotype') {
+        // Risograph / Editorial Print Backdrop: offset overprint ink circles, stipple halftone grain & crop marks
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        // Offset dual-ink risograph geometric shapes drifting gently
+        ctx.fillStyle = style.primary + '38';
+        ctx.beginPath(); ctx.arc(270 + Math.sin(t * 0.5) * 18, 470, 220, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = style.secondary + '38';
+        ctx.beginPath(); ctx.arc(315 + Math.sin(t * 0.5) * 18, 495, 220, 0, Math.PI * 2); ctx.fill();
+
+        ctx.fillStyle = style.accent + '35';
+        ctx.beginPath(); ctx.roundRect(660, 340 + Math.cos(t * 0.6) * 14, 290, 290, 28); ctx.fill();
+        ctx.fillStyle = style.primary + '2E';
+        ctx.beginPath(); ctx.roundRect(692, 368 + Math.cos(t * 0.6) * 14, 290, 290, 28); ctx.fill();
+
+        // Diagonal ink stripe band across lower-mid stage
+        ctx.fillStyle = style.secondary + '24';
+        ctx.fillRect(0, 1180, W, 175);
+        ctx.fillStyle = style.primary + '1E';
+        ctx.fillRect(0, 1205, W, 175);
+        ctx.restore();
+
+        // Subtle halftone riso stipple dots across paper
+        ctx.fillStyle = style.text + '14';
+        for (let gx = 48; gx < W; gx += 44) {
+          for (let gy = 140; gy < 1420; gy += 44) {
+            if (((gx + gy) / 44) % 2 === 0) {
+              ctx.beginPath(); ctx.arc(gx, gy, 3.2, 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
+        // Print registration crop marks & double ink frame
+        ctx.strokeStyle = style.secondary + '88';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(32, 32, W - 64, H - 64);
+        ctx.strokeStyle = style.primary + '88';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(42, 42, W - 84, H - 84);
       } else if (slug === 'circuit_pcb' || slug === 'pixel_art' || slug === 'terminal_ascii') {
         // Glowing PCB traces / retro CRT scanlines
         ctx.strokeStyle = style.primary + '44';
@@ -1331,18 +1369,16 @@ def _build_three_harness_js() -> str:
     const col = new THREE.Color(colorHex || (style && style.primary) || '#38BDF8');
     const opts = extraOpts || {};
     if (slug === 'glass_product') {
+      // Single-pass physical crystal material (fast smooth FPS on SwiftShader + vivid HDR envMap reflections)
       return new THREE.MeshPhysicalMaterial({
         color: col,
-        transmission: opts.transmission !== undefined ? opts.transmission : 0.86,
-        opacity: 1.0,
+        opacity: opts.opacity !== undefined ? opts.opacity : 0.62,
         transparent: true,
         roughness: opts.roughness !== undefined ? opts.roughness : 0.04,
-        metalness: 0.02,
-        ior: 1.52,
-        thickness: 1.6,
+        metalness: 0.14,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        envMapIntensity: 2.4,
+        clearcoatRoughness: 0.02,
+        envMapIntensity: 2.8,
         reflectivity: 1.0,
         ...opts,
       });
@@ -1417,7 +1453,7 @@ def _build_three_harness_js() -> str:
     if (slug === 'glass_product') {
       const haloRing = new THREE.Mesh(
         new THREE.TorusGeometry(2.85, 0.09, 24, 64),
-        createStyleMaterial(THREE, style, style.secondary || '#E0F2FE', { transmission: 0.92, ior: 1.6 })
+        createStyleMaterial(THREE, style, style.secondary || '#E0F2FE', { opacity: 0.58 })
       );
       haloRing.position.set(0, 1.5, -2.4);
       haloRing.rotation.set(0.35 + Math.sin(t * 0.6) * 0.18, t * 0.45, 0.2);
@@ -1444,10 +1480,10 @@ def _build_three_harness_js() -> str:
     const isGlass = slug === 'glass_product';
     const bodyMat = createStyleMaterial(THREE, fakeStyle, color);
     const skinMat = isGlass
-      ? createStyleMaterial(THREE, fakeStyle, '#E0F2FE', { transmission: 0.9, roughness: 0.03 })
+      ? createStyleMaterial(THREE, fakeStyle, '#E0F2FE', { opacity: 0.72, roughness: 0.03 })
       : createStyleMaterial(THREE, fakeStyle, '#E8B894');
     const legMat = isGlass
-      ? createStyleMaterial(THREE, fakeStyle, '#0EA5E9', { transmission: 0.78 })
+      ? createStyleMaterial(THREE, fakeStyle, '#0EA5E9', { opacity: 0.65 })
       : createStyleMaterial(THREE, fakeStyle, '#1E293B');
     const accMat = isGlass
       ? new THREE.MeshStandardMaterial({ color: new THREE.Color(accent), emissive: new THREE.Color(accent), emissiveIntensity: 0.75, roughness: 0.15 })
@@ -1536,7 +1572,7 @@ def _build_three_harness_js() -> str:
       : (slug === 'low_poly_island' || slug === 'low_poly_3d'
           ? new THREE.CylinderGeometry(4.2, 2.2, 0.8, 7)
           : new THREE.BoxGeometry(8.5, 0.45, 5.5));
-    const floorMat = createStyleMaterial(THREE, style, isGlass ? '#38BDF8' : (style.surface || '#292524'), isGlass ? { transmission: 0.72, roughness: 0.08 } : {});
+    const floorMat = createStyleMaterial(THREE, style, isGlass ? '#38BDF8' : (style.surface || '#292524'), isGlass ? { opacity: 0.52, roughness: 0.08 } : {});
     const floor = new THREE.Mesh(floorGeo, floorMat);
     floor.position.y = -0.25;
     threeScene.add(floor);

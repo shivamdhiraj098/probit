@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Dict, List
 
 from pydantic import BaseModel, Field
@@ -314,7 +315,7 @@ def generate_storyboard(
     skill_block = f"\n{skill_context}\n" if skill_context else ""
 
     prompt = f"""You are a viral animated explainer director (like the creators of rapid-cut animated Shorts where EVERY spoken phrase has a literal matching visual gag & pop-in SFX).
-Break this research paper into **12 to 15 rapid visual beats** (total 115-145 words across all beats, 7-13 words per beat = 2.5-4.0 seconds per beat!).
+Break this research paper into **12 to 16 rapid visual beats** (EXACTLY 12, 13, 14, 15, or 16 beats; total 115-150 words across all beats, 7-13 words per beat = 2.5-4.0 seconds per beat!).
 {skill_block}
 PAPER DATA (ONLY use facts from here — never invent numbers or fake studies):
 - Title: {concept.get('title')}
@@ -327,24 +328,27 @@ PAPER DATA (ONLY use facts from here — never invent numbers or fake studies):
 - Other fields: {json.dumps(extra_fields, default=str)[:1500]}
 - Animation style today: Day {day_number}/{total_styles} - {style['name']} ({style['category']}, engine={style.get('engine', 'canvas2d')})
 
-MANDATORY SIMPLE-ENGLISH STORY FLOW (across 12-15 beats):
+MANDATORY SIMPLE-ENGLISH STORY FLOW (across 12-16 beats):
 - Beats 1-3 (`role="intro"`): Simple-English intro of the paper + WHO did it + WHEN (year published).
 - Beats 4-6 (`role="what_happened"`): WHAT HAPPENED in the paper/study (what the researchers did, tested, or counted — strictly from PAPER DATA).
 - Beats 7-10 (`role="findings"`): WHAT WAS PROVED / FOUND in crystal-clear everyday English.
-- Beats 11-12 (`role="takeaway"`): Simple, practical real-world takeaway.
+- Beats 11-13 (`role="takeaway"`): Simple, practical real-world takeaway.
 - Last Beat (`role="outro"`): `narration` MUST be exactly: "{STANDARD_OUTRO}"
 
-CRITICAL WORD-TO-VISUAL SYNC RULES:
-1. Every beat MUST have ONE specific, literal `visualAction` directly illustrating the exact words spoken in THAT beat!
-   - Example: If narration says "4 studies tested this", `visualAction` MUST show 4 distinct figures/pods popping in one by one!
-   - Example: If narration says "cold robotic replies failed", `visualAction` MUST show a robotic character failing with a red cross (✕) stamping above it!
-   - Example: If narration says "trust went up", `visualAction` MUST show smiling humans with a rising meter & glowing hearts!
-2. Every beat MUST have a bold 1-3 word `topStamp` in ALL CAPS (e.g. "IN 2012", "4 STUDIES", "WHAT FAILED", "TRUST ↑", "TAKEAWAY").
-3. Every beat MUST include 1 to 3 `popCues`:
+NON-NEGOTIABLE VISUAL & WORD-SYNC RULES:
+1. **MANDATORY HUMAN FIGURES + OTHER ELEMENTS IN EVERY SINGLE BEAT**:
+   - EVERY beat's `visualAction` MUST feature **at least one expressive human figure** (researcher, shopper, everyday person, presenter, crowd) **actively interacting with concrete story elements & props** (storefronts, phones, charts, glowing orbs, speech bubbles, notebooks, giant stamps, meters, clocks, icons).
+   - NEVER write an abstract-only beat with just floating boxes, shapes, or symbols without human characters!
+2. Every beat MUST have ONE specific, literal `visualAction` directly illustrating the exact words spoken in THAT beat!
+   - Example: If narration says "4 studies tested this", `visualAction` MUST show a researcher plus 4 distinct human participants/props popping in one by one!
+   - Example: If narration says "cold robotic replies failed", `visualAction` MUST show a frustrated customer next to a cold bot with a red cross (✕) stamping above it!
+   - Example: If narration says "trust went up", `visualAction` MUST show smiling humans with a rising trust meter & glowing hearts!
+3. Every beat MUST have a bold 1-3 word `topStamp` in ALL CAPS (e.g. "IN 2012", "4 STUDIES", "WHAT FAILED", "TRUST ↑", "TAKEAWAY").
+4. Every beat MUST include 1 to 3 `popCues`:
    - `triggerWord`: an EXACT word that appears in that beat's `narration` (case-insensitive)
    - `label`: short 1-word or symbol pop-in badge ("1", "2", "✓", "✕", "♥", "2023", "+")
    - `sfx`: `"pop"` (element appears), `"ding"` (positive proof/result), `"cross"` (rejected/failed/X mark), or `"whoosh"` (comparison/transition)
-4. Choose `visualCue` from: `human_chat`, `crowd_row`, `split_compare`, `cross_out`, `meter_rise`, `experiment_lab`, `lightbulb_action`, `crowd_celebrate`, `badge_stamp`, `outro_wave`.
+5. Choose `visualCue` from: `human_chat`, `crowd_row`, `split_compare`, `cross_out`, `meter_rise`, `experiment_lab`, `lightbulb_action`, `crowd_celebrate`, `badge_stamp`, `outro_wave`.
 
 Return ONLY valid JSON:
 {{
@@ -370,46 +374,53 @@ Return ONLY valid JSON:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=api_key, http_options={"timeout": 60000})
+        client = genai.Client(api_key=api_key, http_options={"timeout": 90000})
     except Exception as exc:
         logger.warning(f"Gemini client unavailable ({exc}); using deterministic 12-beat fallback.")
         return _build_fallback_storyboard(concept, style, day_number)
 
     for model_id in SCRIPT_MODELS:
-        try:
-            response = client.models.generate_content(
-                model=model_id,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.55,
-                ),
-            )
-            raw = json.loads(response.text)
-            scenes = [StoryScene(**s) for s in raw["scenes"]]
-            if len(scenes) < 8 or len(scenes) > 18:
-                raise ValueError(f"Expected 8-18 micro-beats, got {len(scenes)}")
-            # Ensure numbering & exact outro narration
-            for idx, sc in enumerate(scenes, start=1):
-                sc.sceneNumber = idx
-            scenes[-1].role = "outro"
-            scenes[-1].narration = STANDARD_OUTRO
-            logger.info(f"Generated {len(scenes)}-beat word-synced storyboard with {model_id}.")
-            return VideoStoryboard(
-                conceptId=concept.get("id", "unknown"),
-                title=concept.get("title", "Marketing Research"),
-                styleIndex=style["index"],
-                styleName=style["name"],
-                dayNumber=day_number,
-                totalStyles=total_styles,
-                citation=citation,
-                youtubeTitle=raw.get("youtubeTitle", f"{concept.get('title', 'Marketing Study')[:70]} #Shorts"),
-                captionDescription=raw.get("captionDescription", ""),
-                hashtags=raw.get("hashtags", ["#MarketingScience", "#Shorts", "#Reels", "#Probit"]),
-                scenes=scenes,
-            )
-        except Exception as exc:
-            logger.warning(f"Micro-beat storyboard with {model_id} failed ({exc}).")
+        for attempt in (1, 2):
+            try:
+                response = client.models.generate_content(
+                    model=model_id,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.55,
+                    ),
+                )
+                raw = json.loads(response.text)
+                scenes = [StoryScene(**s) for s in raw["scenes"]]
+                if len(scenes) < 12 or len(scenes) > 16:
+                    raise ValueError(f"Expected 12-16 rapid visual beats, got {len(scenes)}")
+                # Ensure numbering & exact outro narration
+                for idx, sc in enumerate(scenes, start=1):
+                    sc.sceneNumber = idx
+                scenes[-1].role = "outro"
+                scenes[-1].narration = STANDARD_OUTRO
+                logger.info(f"Generated {len(scenes)}-beat word-synced storyboard with {model_id}.")
+                return VideoStoryboard(
+                    conceptId=concept.get("id", "unknown"),
+                    title=concept.get("title", "Marketing Research"),
+                    styleIndex=style["index"],
+                    styleName=style["name"],
+                    dayNumber=day_number,
+                    totalStyles=total_styles,
+                    citation=citation,
+                    youtubeTitle=raw.get("youtubeTitle", f"{concept.get('title', 'Marketing Study')[:70]} #Shorts"),
+                    captionDescription=raw.get("captionDescription", ""),
+                    hashtags=raw.get("hashtags", ["#MarketingScience", "#Shorts", "#Reels", "#Probit"]),
+                    scenes=scenes,
+                )
+            except Exception as exc:
+                logger.warning(
+                    f"Micro-beat storyboard with {model_id} (attempt {attempt}/2) failed ({exc})."
+                )
+                if attempt == 1 and ("503" in str(exc) or "UNAVAILABLE" in str(exc)):
+                    time.sleep(2.5)
+                    continue
+                break
 
     logger.warning("All Gemini models failed; using deterministic 12-beat fallback storyboard.")
     return _build_fallback_storyboard(concept, style, day_number)
