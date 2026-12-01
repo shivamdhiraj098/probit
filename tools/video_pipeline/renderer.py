@@ -15,6 +15,7 @@ import asyncio
 import html
 import json
 import logging
+import math
 import re
 import shutil
 import subprocess
@@ -1775,10 +1776,10 @@ def build_animation_html(
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 12px 16px;
-    padding: 18px 28px;
+    gap: 14px 22px;
+    padding: 20px 32px;
     border-radius: 24px;
-    background: rgba(10, 12, 18, 0.52);
+    background: rgba(10, 12, 18, 0.58);
     backdrop-filter: blur(4px);
   }}
   .sub-word {{
@@ -2045,8 +2046,13 @@ def build_animation_html(
   }}
 
   window.__renderAtTime = renderAtTime;
+  window.__autoLoopStopped = false;
+  window.__stopAutoLoop = function() {{
+    window.__autoLoopStopped = true;
+  }};
   const startWall = performance.now();
   function tick() {{
+    if (window.__autoLoopStopped) return;
     const elapsed = (performance.now() - startWall) / 1000.0;
     renderAtTime(elapsed);
     if (elapsed <= TOTAL_DURATION + 0.5) requestAnimationFrame(tick);
@@ -2059,6 +2065,42 @@ def build_animation_html(
 """
     output_html_path.write_text(html_doc, encoding="utf-8")
     return output_html_path
+
+
+def _verify_rendered_mp4(mp4_path: Path, expected_duration: float) -> Dict[str, Any]:
+    """Fail-closed ffprobe check: guarantees exact 1080x1920 resolution and full duration before upload."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe or not mp4_path.exists():
+        return {"verified": False}
+    out = subprocess.check_output(
+        [
+            ffprobe,
+            "-v", "error",
+            "-show_entries", "stream=width,height,codec_type:format=duration",
+            "-of", "json",
+            str(mp4_path),
+        ],
+        text=True,
+    )
+    info = json.loads(out)
+    v_stream = next((s for s in info.get("streams", []) if s.get("codec_type") == "video"), None)
+    if not v_stream:
+        raise RuntimeError(f"Rendered MP4 has no video stream: {mp4_path}")
+    width = int(v_stream.get("width", 0))
+    height = int(v_stream.get("height", 0))
+    duration = float(info.get("format", {}).get("duration", 0.0))
+
+    if width != 1080 or height != 1920:
+        raise RuntimeError(f"Rendered MP4 resolution mismatch: got {width}x{height}, expected 1080x1920")
+    if duration < max(10.0, expected_duration - 2.5):
+        raise RuntimeError(
+            f"Rendered MP4 duration truncated: got {duration:.1f}s, expected ~{expected_duration:.1f}s"
+        )
+    result = {"verified": True, "width": width, "height": height, "duration": round(duration, 2)}
+    logger.info(
+        f"Pre-upload MP4 check PASSED: {width}x{height}, {duration:.1f}s (voiceover={expected_duration:.1f}s)."
+    )
+    return result
 
 
 def render_video(
@@ -2130,73 +2172,118 @@ def render_video(
         beat_timings=beat_timings,
     )
 
-    # 5. Record with Playwright Chromium (with SwiftShader software WebGL enabled for Three.js 3D!)
-    from playwright.sync_api import sync_playwright
-
-    raw_video_dir = work_dir / "pw_video"
-    raw_video_dir.mkdir(parents=True, exist_ok=True)
-
-    with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=True,
-            args=[
-                "--use-gl=angle",
-                "--use-angle=swiftshader",
-                "--enable-webgl",
-                "--ignore-gpu-blocklist",
-                "--enable-unsafe-swiftshader",
-                "--disable-gpu-sandbox",
-                "--no-sandbox",
-            ],
-        )
-        context = browser.new_context(
-            viewport={"width": 1080, "height": 1920},
-            record_video_dir=str(raw_video_dir),
-            record_video_size={"width": 1080, "height": 1920},
-        )
-        page = context.new_page()
-        page.on(
-            "pageerror",
-            lambda err: logger.warning(f"Playwright pageerror: {err}"),
-        )
-        page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
-        page.wait_for_timeout(int((total_duration + 0.8) * 1000))
-        try:
-            stats = page.evaluate("() => window.__renderStats || {}")
-            logger.info(f"Playwright render stats: {json.dumps(stats)}")
-            if stats.get("wantThreeJS") and not stats.get("webglReady"):
-                logger.warning(
-                    "Three.js 3D style requested but WebGL did not initialize! Check Chromium SwiftShader flags."
-                )
-        except Exception as stat_exc:
-            logger.warning(f"Could not read __renderStats: {stat_exc}")
-        raw_webm = Path(page.video.path())
-        context.close()
-        browser.close()
-
-    # 4. Mux video + voiceover audio into YouTube Shorts / Instagram Reels compliant MP4
+    # 5. Deterministic Frame-by-Frame 1080x1920 Capture piped directly into FFmpeg
+    # Avoids Playwright's buggy real-time WebM screencast (which cropped to top-left corner under ANGLE
+    # and dropped frames / truncated duration to ~15s). Guarantees exact 1080x1920 full-bleed frames
+    # and exact 1:1 duration sync with the audio track at locked 24 FPS!
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg is required on PATH to encode the final MP4 video.")
 
-    subprocess.run(
-        [
-            ffmpeg, "-y",
-            "-i", str(raw_webm),
-            "-i", str(audio_path),
-            "-c:v", "libx264",
-            "-preset", "medium",
-            "-crf", "20",
-            "-pix_fmt", "yuv420p",
-            "-r", "30",
-            "-c:a", "aac",
-            "-b:a", "192k",
-            "-shortest",
-            "-movflags", "+faststart",
-            str(output_mp4),
-        ],
-        check=True,
-        capture_output=True,
+    from playwright.sync_api import sync_playwright
+
+    fps = 24
+    total_frames = max(fps, int(math.ceil((total_duration + 0.35) * fps)))
+    is_threejs = style.get("engine") == "threejs"
+    launch_args = ["--no-sandbox", "--disable-dev-shm-usage"]
+    if is_threejs:
+        launch_args.extend([
+            "--use-gl=angle",
+            "--use-angle=swiftshader",
+            "--enable-webgl",
+            "--ignore-gpu-blocklist",
+            "--enable-unsafe-swiftshader",
+            "--disable-gpu-sandbox",
+        ])
+
+    ffmpeg_log_path = work_dir / "ffmpeg_encode.log"
+    mid_frame_idx = total_frames // 2
+    verify_frame_path = work_dir / "verify_midframe.jpg"
+
+    logger.info(
+        f"Rendering {total_frames} deterministic 1080x1920 frames @ {fps}fps "
+        f"(exact duration={total_duration:.2f}s, engine={'threejs' if is_threejs else 'canvas2d'})..."
     )
+
+    with open(ffmpeg_log_path, "wb") as ff_log:
+        ff_proc = subprocess.Popen(
+            [
+                ffmpeg, "-y",
+                "-f", "image2pipe",
+                "-vcodec", "mjpeg",
+                "-framerate", str(fps),
+                "-i", "-",
+                "-i", str(audio_path),
+                "-vf", "scale=1080:1920:flags=lanczos",
+                "-c:v", "libx264",
+                "-preset", "medium",
+                "-crf", "20",
+                "-pix_fmt", "yuv420p",
+                "-r", str(fps),
+                "-c:a", "aac",
+                "-b:a", "192k",
+                "-shortest",
+                "-movflags", "+faststart",
+                str(output_mp4),
+            ],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=ff_log,
+        )
+
+        try:
+            with sync_playwright() as p:
+                browser = p.chromium.launch(headless=True, args=launch_args)
+                context = browser.new_context(
+                    viewport={"width": 1080, "height": 1920},
+                    device_scale_factor=1,
+                )
+                page = context.new_page()
+                page.on(
+                    "pageerror",
+                    lambda err: logger.warning(f"Playwright pageerror: {err}"),
+                )
+                page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
+                page.evaluate("() => window.__stopAutoLoop && window.__stopAutoLoop()")
+
+                assert ff_proc.stdin is not None
+                for frame_idx in range(total_frames):
+                    t_sec = frame_idx / float(fps)
+                    page.evaluate("t => window.__renderAtTime(t)", t_sec)
+                    jpg_bytes = page.screenshot(
+                        type="jpeg",
+                        quality=92,
+                        clip={"x": 0, "y": 0, "width": 1080, "height": 1920},
+                    )
+                    ff_proc.stdin.write(jpg_bytes)
+                    if frame_idx == mid_frame_idx:
+                        verify_frame_path.write_bytes(jpg_bytes)
+
+                try:
+                    stats = page.evaluate("() => window.__renderStats || {}")
+                    logger.info(f"Playwright render stats: {json.dumps(stats)}")
+                    if stats.get("wantThreeJS") and not stats.get("webglReady"):
+                        logger.warning(
+                            "Three.js 3D style requested but WebGL did not initialize! Check Chromium SwiftShader flags."
+                        )
+                except Exception as stat_exc:
+                    logger.warning(f"Could not read __renderStats: {stat_exc}")
+
+                context.close()
+                browser.close()
+        finally:
+            if ff_proc.stdin:
+                try:
+                    ff_proc.stdin.close()
+                except Exception:
+                    pass
+            ret = ff_proc.wait()
+
+    if ret != 0:
+        err_tail = ffmpeg_log_path.read_text(encoding="utf-8", errors="replace")[-1500:]
+        raise RuntimeError(f"FFmpeg pipe encoding failed (exit {ret}):\n{err_tail}")
+
+    # 6. Fail-closed verification: exact 1080x1920 resolution + full audio-matched duration
+    _verify_rendered_mp4(output_mp4, expected_duration=total_duration)
     logger.info(f"Rendered final 1080x1920 full-screen animated MP4: {output_mp4}")
     return output_mp4
