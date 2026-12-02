@@ -39,9 +39,9 @@ logger = logging.getLogger("probit.pipeline.weekly")
 load_env()
 
 DEFAULT_WEEKLY_SEARCH_QUERY = (
-    '("Journal of Marketing" OR "Journal of Marketing Research" OR "Journal of Consumer Research" '
-    'OR "Marketing Science" OR "Journal of the Academy of Marketing Science") '
-    'AND (marketing OR consumer OR brand OR pricing OR advertising)'
+    '("consumer behavior" OR "brand loyalty" OR "advertising effectiveness" OR "pricing strategy" '
+    'OR "social media marketing" OR "influencer marketing" OR "word of mouth" OR "purchase intention") '
+    'AND (marketing OR consumer OR brand)'
 )
 
 

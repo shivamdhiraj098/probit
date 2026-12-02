@@ -18,10 +18,10 @@ from tools.research_ingestion.verification.metadata import (
 
 logger = logging.getLogger("probit.verification.pipeline")
 
-# Configuration thresholds
-HIGH_CONFIDENCE_THRESHOLD = 0.90
+# Configuration thresholds (calibrated for strict Gemini 4 Hydrogen grounding auditor)
+HIGH_CONFIDENCE_THRESHOLD = 0.84
 RELEVANCE_ELIGIBLE_THRESHOLD = 0.70
-GROUNDING_PASS_THRESHOLD = 0.95
+GROUNDING_PASS_THRESHOLD = 0.85
 
 
 class VerificationEvaluationResult(BaseModel):
