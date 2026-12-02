@@ -154,20 +154,8 @@ def run_weekly_pipeline(
     used_dois = storage.fetch_used_dois()
 
     # ---------------------------------------------------------
-    # Step 1 & 2: Discover & Enrich Candidates
+    # Step 1 & 2: Discover & Enrich Fresh Non-Duplicate Candidates (with Pagination)
     # ---------------------------------------------------------
-    search_query = query or DEFAULT_WEEKLY_SEARCH_QUERY
-    logger.info(f"[1/5 Discovery] Querying OpenAlex for top marketing research (limit={limit})...")
-    
-    try:
-        candidates = search_candidates(query=search_query, limit=limit)
-        summary.candidatesDiscovered = len(candidates)
-    except Exception as exc:
-        err = f"Discovery step failed: {exc}"
-        logger.error(err)
-        summary.errors.append(err)
-        candidates = []
-
     existing_records = storage.fetch_existing_records()
     existing_drafts = storage.fetch_existing_drafts()
     finalized_draft_ids = {
@@ -175,6 +163,53 @@ def run_weekly_pipeline(
         for d in existing_drafts
         if d.get("reviewStatus") in ["auto_published", "approved", "rejected"]
     }
+
+    search_query = query or DEFAULT_WEEKLY_SEARCH_QUERY
+    target_fresh_candidates = max(limit, slots_needed * 2)
+    candidates: List[Dict[str, Any]] = []
+    seen_batch_dois: set[str] = set()
+
+    logger.info(
+        f"[1/5 Discovery] Paginating OpenAlex for up to {target_fresh_candidates} fresh marketing papers "
+        f"(skipping existing records & used DOIs)..."
+    )
+    max_pages = 1 if (query and ("10." in query or "doi.org" in query)) else 12
+    for page_num in range(1, max_pages + 1):
+        try:
+            page_results = search_candidates(query=search_query, limit=25, page=page_num)
+        except Exception as exc:
+            err = f"Discovery step failed on page {page_num}: {exc}"
+            logger.error(err)
+            summary.errors.append(err)
+            break
+        if not page_results:
+            break
+
+        fresh_on_page = 0
+        for item in page_results:
+            raw_doi = item.get("doi") or ""
+            norm_doi = raw_doi.strip().lower() if isinstance(raw_doi, str) else ""
+            if norm_doi and (norm_doi in used_dois or norm_doi in seen_batch_dois):
+                summary.duplicatesDetected += 1
+                continue
+            if check_duplicate(item, existing_records):
+                summary.duplicatesDetected += 1
+                continue
+            if norm_doi:
+                seen_batch_dois.add(norm_doi)
+            candidates.append(item)
+            fresh_on_page += 1
+            if len(candidates) >= target_fresh_candidates:
+                break
+
+        logger.info(
+            f"    OpenAlex page {page_num}: found {fresh_on_page} fresh candidate(s) "
+            f"(total fresh={len(candidates)}/{target_fresh_candidates})."
+        )
+        if len(candidates) >= target_fresh_candidates:
+            break
+
+    summary.candidatesDiscovered = len(candidates)
 
     processed_records: List[Dict[str, Any]] = []
 
@@ -221,6 +256,9 @@ def run_weekly_pipeline(
         if is_eligible_for_drafting(evaluated):
             summary.eligibleForDrafting += 1
             processed_records.append(evaluated)
+            if len(processed_records) >= slots_needed + 2:
+                logger.info(f"    Reached {len(processed_records)} eligible candidates (slots_needed={slots_needed}); proceeding to drafting.")
+                break
         else:
             summary.borderlineOrIrrelevant += 1
 

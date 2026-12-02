@@ -87,9 +87,10 @@ def infer_study_type(title: str, abstract: str, work_type: str) -> str:
 def search_candidates(
     query: Optional[str] = None,
     limit: int = 10,
+    page: int = 1,
     session: Optional[requests.Session] = None,
 ) -> List[Dict[str, Any]]:
-    """Discover marketing research papers via OpenAlex with polite rate limits."""
+    """Discover marketing research papers via OpenAlex with pagination and polite rate limits."""
     s = session or create_session()
     headers = {
         "User-Agent": f"ProbitResearchPipeline/1.0 (mailto:{POLITE_EMAIL})",
@@ -98,7 +99,7 @@ def search_candidates(
     search_query = query if query else " OR ".join(MARKETING_TOPICS[:4])
     clean_doi = normalize_doi(query) if query and ("10." in query or "doi.org" in query) else None
 
-    logger.info(f"Querying OpenAlex with search query: '{search_query}' (limit={limit})")
+    logger.info(f"Querying OpenAlex with search query: '{search_query}' (limit={limit}, page={page})")
     try:
         if clean_doi:
             response = s.get(f"{OPENALEX_API_URL}/https://doi.org/{clean_doi}", headers=headers, timeout=15)
@@ -111,8 +112,9 @@ def search_candidates(
             params = {
                 "search": search_query,
                 "per_page": min(limit, 50),
+                "page": max(1, int(page)),
                 "sort": "cited_by_count:desc",
-                "filter": "has_doi:true",
+                "filter": "has_doi:true,has_abstract:true",
             }
             response = s.get(OPENALEX_API_URL, params=params, headers=headers, timeout=15)
             if response.status_code != 200:
