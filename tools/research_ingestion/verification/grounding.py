@@ -227,7 +227,7 @@ def deterministic_grounding_check(
 class GroundingVerifier:
     """Second-pass AI auditor verifying that concept drafts contain zero hallucinations."""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3.5-flash"):
+    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-4-hydrogen"):
         if api_key is not None:
             self.api_key = api_key
         else:
@@ -245,7 +245,7 @@ class GroundingVerifier:
     def _generate_content(self, prompt: str, system_instruction: str) -> str:
         """Call Gemini via google.genai client or REST API with resilient fallback models and backoff."""
         import time
-        models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash", self.model_name]
+        models_to_try = list(dict.fromkeys([self.model_name, "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"]))
         last_exception = None
 
         for attempt, model_id in enumerate(models_to_try, start=1):

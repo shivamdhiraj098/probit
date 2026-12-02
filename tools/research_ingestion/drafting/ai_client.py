@@ -121,7 +121,7 @@ def format_records_for_prompt(records: List[Dict[str, Any]]) -> str:
 class GeminiDraftClient:
     """Production AI client using Google Gemini API (Free Tier)."""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-3.5-flash"):
+    def __init__(self, api_key: Optional[str] = None, model: str = "gemini-4-hydrogen"):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
         if not self.api_key:
             raise RuntimeError(
@@ -143,8 +143,9 @@ class GeminiDraftClient:
         """Generate structured draft JSON from research records."""
         prompt = PROMPT_TEMPLATE.format(records_formatted=format_records_for_prompt(records))
 
-        # Modern verified Gemini models
-        models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash", self.model_name]
+        # Prioritize Gemini 4 Hydrogen first, with resilient Gemini 3.x fallbacks
+        models_to_try = [self.model_name, "gemini-4-hydrogen", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+        models_to_try = list(dict.fromkeys(models_to_try))
         last_exception = None
 
         for attempt, model_id in enumerate(models_to_try, start=1):
@@ -176,7 +177,7 @@ class GeminiDraftClient:
         logger.error("All Gemini API candidate models exhausted.")
         raise RuntimeError(f"Gemini draft generation failed across models: {last_exception}") from last_exception
 
-    def _call_rest_api(self, prompt: str, model_id: str = "gemini-3.6-flash") -> str:
+    def _call_rest_api(self, prompt: str, model_id: str = "gemini-4-hydrogen") -> str:
         """Fallback REST API call using requests."""
         import requests
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={self.api_key}"
