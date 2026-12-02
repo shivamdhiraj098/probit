@@ -2,7 +2,7 @@ name: Weekly Research Pipeline
 
 on:
   schedule:
-    - cron: '0 4 * * 1'
+    - cron: '23 3 * * 1' # Mondays 08:53 AM IST (off-peak minute to avoid :00 GitHub cron delays)
   workflow_dispatch:
     inputs:
       candidate_limit:
