@@ -15,6 +15,11 @@ on:
         required: false
         default: ''
         type: string
+      refresh_pool:
+        description: 'Clear unused concepts before refilling (keep false for daily top-up so fresh papers are preserved)'
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: weekly-research-pipeline
@@ -82,7 +87,11 @@ jobs:
         run: |
           LIMIT="${{ inputs.candidate_limit || '12' }}"
           QUERY="${{ inputs.search_query || '' }}"
-          echo "Running Probit weekly pipeline with candidate limit: $LIMIT (pool size: 6, refresh: true)"
+          REFRESH_FLAG=""
+          if [ "${{ inputs.refresh_pool }}" = "true" ]; then
+            REFRESH_FLAG="--refresh-pool"
+          fi
+          echo "Running Probit weekly pipeline with candidate limit: $LIMIT (pool size: 6, refresh_pool: ${{ inputs.refresh_pool || 'false' }})"
           
           # Execute in live mode with machine-readable JSON output saved to ephemeral file
           SUMMARY_FILE="/tmp/probit_pipeline_summary_$GITHUB_RUN_ID.json"
@@ -91,14 +100,14 @@ jobs:
             python -m tools.research_ingestion.weekly_pipeline \
               --limit "$LIMIT" \
               --pool-size 6 \
-              --refresh-pool \
+              $REFRESH_FLAG \
               --query "$QUERY" \
               --json > "$SUMMARY_FILE"
           else
             python -m tools.research_ingestion.weekly_pipeline \
               --limit "$LIMIT" \
               --pool-size 6 \
-              --refresh-pool \
+              $REFRESH_FLAG \
               --json > "$SUMMARY_FILE"
           fi
           

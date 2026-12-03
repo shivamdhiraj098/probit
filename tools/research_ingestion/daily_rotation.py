@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from tools.research_ingestion.config import load_env, FIREBASE_PROJECT_ID, is_firestore_ready
 from tools.research_ingestion.storage import IngestionStorage
+from tools.research_ingestion.verification.pipeline import HIGH_CONFIDENCE_THRESHOLD
 
 logger = logging.getLogger("probit.rotation.daily")
 load_env()
@@ -115,8 +116,8 @@ def is_concept_eligible(concept: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
             conf_val = concept.get("confidence")
         if conf_val is not None:
             try:
-                if float(conf_val) < 0.90:
-                    return False, f"Automated concept composite confidence ({float(conf_val):.2f}) below threshold (0.90)"
+                if float(conf_val) < HIGH_CONFIDENCE_THRESHOLD:
+                    return False, f"Automated concept composite confidence ({float(conf_val):.2f}) below threshold ({HIGH_CONFIDENCE_THRESHOLD:.2f})"
             except (ValueError, TypeError):
                 return False, f"Invalid confidence value format: {conf_val}"
 

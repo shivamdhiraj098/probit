@@ -1431,24 +1431,29 @@ def _build_three_harness_js() -> str:
       scene.environment = window.__studioEnvMap;
     }
     const slug = (style && style.slug) || '';
-    scene.add(new THREE.AmbientLight(0xffffff, slug === 'glass_product' ? 0.45 : 0.6));
+    const bgCol = new THREE.Color((style && style.bg) || '#0F172A');
+    const isLightBg = (bgCol.r * 0.299 + bgCol.g * 0.587 + bgCol.b * 0.114) > 0.55;
 
-    const key = new THREE.DirectionalLight(0xfff8ee, slug === 'glass_product' ? 1.8 : 1.25);
+    scene.add(new THREE.AmbientLight(0xffffff, isLightBg ? 0.32 : (slug === 'glass_product' ? 0.45 : 0.55)));
+
+    const key = new THREE.DirectionalLight(0xfff8ee, isLightBg ? 0.95 : (slug === 'glass_product' ? 1.8 : 1.25));
     key.position.set(5 + Math.sin(t * 0.7) * 2.2, 9, 7);
     scene.add(key);
 
-    const rim = new THREE.DirectionalLight(new THREE.Color((style && style.accent) || '#A78BFA'), 1.35);
+    const rim = new THREE.DirectionalLight(new THREE.Color((style && style.accent) || '#A78BFA'), isLightBg ? 0.55 : 1.35);
     rim.position.set(-6, 5, -5);
     scene.add(rim);
 
-    // Sweeping studio point lights create moving specular refractions across glass & chrome
-    const p1 = new THREE.PointLight(new THREE.Color((style && style.primary) || '#38BDF8'), 2.6, 22);
-    p1.position.set(Math.cos(t * 1.1) * 4.5, 3.2 + Math.sin(t * 0.8) * 0.8, 3.5);
-    scene.add(p1);
+    // Sweeping studio point lights create moving specular reflections across glass & dark 3D styles
+    if (!isLightBg) {
+      const p1 = new THREE.PointLight(new THREE.Color((style && style.primary) || '#38BDF8'), 2.4, 22);
+      p1.position.set(Math.cos(t * 1.1) * 4.5, 3.2 + Math.sin(t * 0.8) * 0.8, 3.5);
+      scene.add(p1);
 
-    const p2 = new THREE.PointLight(new THREE.Color((style && style.accent) || '#E0F2FE'), 2.2, 22);
-    p2.position.set(Math.sin(t * 0.9) * -4.5, 1.5, -2.5);
-    scene.add(p2);
+      const p2 = new THREE.PointLight(new THREE.Color((style && style.accent) || '#E0F2FE'), 2.0, 22);
+      p2.position.set(Math.sin(t * 0.9) * -4.5, 1.5, -2.5);
+      scene.add(p2);
+    }
 
     // Subtle glass-studio backdrop prism ring so every Glass & Refraction beat feels luminous & physical
     if (slug === 'glass_product') {
@@ -1776,10 +1781,10 @@ def build_animation_html(
     display: inline-flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 14px 22px;
-    padding: 20px 32px;
+    gap: 14px 26px;
+    padding: 20px 36px;
     border-radius: 24px;
-    background: rgba(10, 12, 18, 0.58);
+    background: rgba(10, 12, 18, 0.62);
     backdrop-filter: blur(4px);
   }}
   .sub-word {{
@@ -1788,6 +1793,7 @@ def build_animation_html(
     line-height: 1.18;
     font-weight: 900;
     text-transform: uppercase;
+    padding: 0 8px;
     color: #FFFFFF;
     text-shadow:
       -3px -3px 0 #000,
@@ -1952,7 +1958,7 @@ def build_animation_html(
     const container = document.getElementById('subtitle-line');
     container.innerHTML = chunkWords
       .map((w, i) => `<span class="sub-word${{(chunkStart + i) === wordIdx ? ' active' : ''}}">${{w}}</span>`)
-      .join('');
+      .join(' ');
   }}
 
   function renderAtTime(globalT) {{
