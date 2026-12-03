@@ -1881,8 +1881,10 @@ def build_animation_html(
   if (IS_THREEJS) {{
     try {{
       const threeCanvas = document.getElementById('three-stage');
-      threeRenderer = new THREE.WebGLRenderer({{ canvas: threeCanvas, antialias: true, alpha: true, powerPreference: 'high-performance' }});
-      threeRenderer.setSize(W, H, false);
+      // Render WebGL internal buffer at 540x960 (CSS upscaled smoothly to 1080x1920)
+      // for 4-6x faster CPU SwiftShader rendering while keeping 2D overlays/subtitles native 1080x1920
+      threeRenderer = new THREE.WebGLRenderer({{ canvas: threeCanvas, antialias: false, alpha: true, powerPreference: 'high-performance' }});
+      threeRenderer.setSize(540, 960, false);
       threeRenderer.setPixelRatio(1);
       if (THREE.ACESFilmicToneMapping) {{
         threeRenderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -2182,9 +2184,9 @@ def render_video(
 
     from playwright.sync_api import sync_playwright
 
-    fps = 24
-    total_frames = max(fps, int(math.ceil((total_duration + 0.35) * fps)))
     is_threejs = style.get("engine") == "threejs"
+    fps = 16 if is_threejs else 24
+    total_frames = max(fps, int(math.ceil((total_duration + 0.35) * fps)))
     launch_args = ["--no-sandbox", "--disable-dev-shm-usage"]
     if is_threejs:
         launch_args.extend([
@@ -2219,7 +2221,7 @@ def render_video(
                 "-preset", "medium",
                 "-crf", "20",
                 "-pix_fmt", "yuv420p",
-                "-r", str(fps),
+                "-r", "24",
                 "-c:a", "aac",
                 "-b:a", "192k",
                 "-shortest",
@@ -2252,12 +2254,14 @@ def render_video(
                     page.evaluate("t => window.__renderAtTime(t)", t_sec)
                     jpg_bytes = page.screenshot(
                         type="jpeg",
-                        quality=92,
+                        quality=90,
                         clip={"x": 0, "y": 0, "width": 1080, "height": 1920},
                     )
                     ff_proc.stdin.write(jpg_bytes)
                     if frame_idx == mid_frame_idx:
                         verify_frame_path.write_bytes(jpg_bytes)
+                    if (frame_idx + 1) % 200 == 0:
+                        logger.info(f"  Captured {frame_idx + 1}/{total_frames} frames...")
 
                 try:
                     stats = page.evaluate("() => window.__renderStats || {}")
