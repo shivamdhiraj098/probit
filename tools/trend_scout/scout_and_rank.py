@@ -171,42 +171,47 @@ def scout_daily_ideas(
     if dry_run:
         curated_raw = _deterministic_curate(trimmed_signals, max_ideas=7)
     else:
-        prompt = f"""You are a viral content strategist & trend scout for Probit (a channel making 60-second animated explainer Shorts about human psychology, marketing, branding, consumer behavior, persuasion, and unconventional business insights).
+        prompt = f"""You are an elite Creative Director, Video Strategist & Filmmaking Trend Scout for Probit's Sunday Wildcard Video (60-second animated Reels/Shorts).
 
-Below are REAL, LIVE trending posts, articles, breakout trends, search questions, and top comments collected today ({today_str}) from:
-- Reddit (marketing/business/advertising posts)
-- Substack (top marketing/growth/consumer newsletters)
-- Quora (high-view Q&A discussions)
-- Exploding Topics (breakout search trends)
-- AnswerThePublic / Google Suggest (what real people are searching)
-- Google Trends (US & India breakout spikes)
-- Viral Comments & Hacker News discussions
+TARGET TOPIC NICHE (STRICT — EVERY SELECTED IDEA MUST FIT ONE OR MORE OF THESE):
+1. **Video Direction & Reelography**: Exact video/reel structures, pacing, editing cuts (J-cuts, match cuts, jump-cut rhythm), camera angles, framing, lighting & script formulas designed to trigger a specific predetermined vibe:
+   - **Funny / Comedy** vibe
+   - **Motivational / Inspiring** vibe
+   - **Sales / Buy / Conversion** vibe
+   - **Likes / Comments / Shares / Virality** vibe
+2. **Content Strategy & Short-Form Virality**: Scroll-stopping hooks, retention engineering, comment-trigger mechanics, viral format teardowns.
+3. **Advertisements & Creative Campaigns**: Unconventional ad campaigns, iconic commercials, guerrilla marketing stunts, brand film direction.
+4. **Filmography, Cinematography, Storytelling & Creativity**: Visual storytelling techniques, narrative arcs, sound design tricks, unconventional creative direction.
+
+Below are REAL, LIVE trending posts, essays, questions, breakout trends, and viral comments collected today ({today_str}) from Reddit (r/videography, r/Filmmakers, r/VideoEditing, r/NewTubers, r/storytelling, r/advertising, r/socialmedia, r/copywriting), Substack, Quora, Exploding Topics, AnswerThePublic (Google Suggest), Google Trends, and HN discussions:
 
 RAW SIGNALS TODAY:
 {json.dumps(trimmed_signals, indent=2)[:28000]}
 
 YOUR TASK:
-Pick **6 to 8** of the MOST POPULAR, FRESH, UNCONVENTIONAL, or COUNTERINTUITIVE ideas that would make an unforgettable 60-second animated Sunday Wildcard video!
+Pick **6 to 8** of the MOST POPULAR, FRESH, UNCONVENTIONAL, and PRACTICAL ideas strictly inside the **Video Direction / Reelography / Content Strategy / Ad Campaigns / Filmography / Storytelling / Creativity** niche!
 RULES:
-1. **Strictly grounded**: Every single idea MUST come directly from one of the RAW SIGNALS above (preserve the real `source`, `subSource`, and `sourceUrl`!). NEVER invent fake stats or fake posts.
-2. **Diversity**: Spread your picks across as many different sites as possible (`reddit`, `substack`, `exploding_topics`, `quora`, `answerthepublic`, `google_trends`, `comments`).
-3. **Skip boring/unrelated noise**: Ignore random sports scores, celebrity gossip, or generic clickbait — ONLY select ideas with a sharp consumer-psychology, marketing, cultural-behavior, branding, or unconventional business/life-decision angle!
-4. Score each idea honestly on `noveltyScore` (1-10: how fresh/unconventional) and `viralScore` (1-10: proven popularity + scroll-stopping hook).
+1. **Strictly grounded**: Every idea MUST tie directly to one of the RAW SIGNALS above (preserve the real `source`, `subSource`, and `sourceUrl`!). NEVER invent fake numbers or fake posts.
+2. **Reject off-topic noise**: Immediately skip unrelated tech/finance/sports/generic SaaS news unless it specifically demonstrates a brilliant ad campaign, viral video format, storytelling structure, or creative strategy!
+3. **Actionable craft**: Whenever a signal is about video/reels/ads/storytelling, highlight the concrete **structure, cuts, camera angles, script beats, or predetermined vibe** (`Funny`, `Motivational`, `Sales/Buy`, `Likes/Comments/Virality`, `Ad Campaign`, `Filmography`, `Storytelling`, `Content Strategy`).
+4. **Cross-site diversity**: Spread your picks across as many of the 7 sites as possible.
+5. Score honestly on `noveltyScore` (1-10: how unconventional/fresh) and `viralScore` (1-10: popularity + scroll-stopping creator appeal).
 
 Return ONLY valid JSON:
 {{
   "ideas": [
     {{
-      "title": "Punchy, curiosity-gap video title (under 85 chars)",
+      "title": "Punchy, curiosity-gap title (under 85 chars)",
+      "vibeCategory": "Video Direction | Reelography (Funny) | Reelography (Motivational) | Reelography (Sales/Buy) | Reelography (Virality/Comments) | Content Strategy | Ad Campaign | Filmography | Storytelling & Creativity",
       "source": "reddit | substack | quora | exploding_topics | answerthepublic | google_trends | comments",
       "subSource": "Exact subreddit, newsletter, or site section",
       "sourceUrl": "Exact URL from the raw signal",
-      "whyPopular": "Exact engagement/popularity signal (upvotes, comments, traffic, breakout growth)",
-      "unconventionalAngle": "1-2 crisp sentences explaining the surprising/contrarian twist for a 60s animated video",
-      "summary": "2-3 simple everyday-English sentences summarizing the core trend/post/insight (grounded in the signal)",
-      "takeaway": "1 clear practical takeaway viewers can remember or use",
-      "keyFacts": ["Concrete grounded fact/quote 1", "Concrete grounded fact/quote 2"],
-      "noveltyScore": 8.7,
+      "whyPopular": "Exact engagement/popularity proof (upvotes, comments, search rank, breakout growth)",
+      "unconventionalAngle": "1-2 crisp sentences explaining the surprising/unconventional video direction, cut/angle/script formula, or campaign twist",
+      "summary": "2-3 simple everyday-English sentences breaking down the structure, technique, or campaign from the signal",
+      "takeaway": "1 concrete, immediately usable video/creative rule for creators & marketers",
+      "keyFacts": ["Concrete grounded technique/cut/angle/fact 1", "Concrete grounded technique/fact 2"],
+      "noveltyScore": 8.8,
       "viralScore": 9.1
     }}
   ]
@@ -235,6 +240,7 @@ Return ONLY valid JSON:
             "weekKey": week_key,
             "sundayDate": sunday_date,
             "scoutedDate": today_str,
+            "vibeCategory": str(item.get("vibeCategory") or "Video Direction & Storytelling"),
             "source": source,
             "subSource": str(item.get("subSource") or source),
             "sourceUrl": str(item.get("sourceUrl") or ""),
@@ -346,18 +352,19 @@ def rank_weekly_ideas(
             }
             for c in candidates[:40]
         ]
-        prompt = f"""You are the Head Creative Director for Probit's Sunday Wildcard Video.
+        prompt = f"""You are the Head Creative Director for Probit's Sunday Wildcard Video (focused strictly on **Video Direction, Reelography — cuts/angles/structures/scripts for Funny, Motivational, Sales/Buy, and Likes/Comments/Virality vibes — Content Strategy, Advertisements, Creative Campaigns, Filmography, Storytelling & Unconventional Creativity**).
 Throughout this week ({wk}), our scout collected {len(compact)} trending ideas from Substack, Quora, Exploding Topics, AnswerThePublic, Google Trends, Reddit, and Viral Comments.
 
 WEEK'S COLLECTED IDEAS:
 {json.dumps(compact, indent=2)[:28000]}
 
-RANK the **Top 8** BEST, MOST NEW, UNCONVENTIONAL, and VIRAL ideas for the user to choose from on Day 6 check-in!
+RANK the **Top 8** BEST, MOST NEW, UNCONVENTIONAL, and VIRAL creative/video-direction ideas for the user to choose from on Day 6 check-in!
 CRITERIA:
-1. Prioritize **genuinely surprising / counterintuitive / unconventional angles** over predictable generic advice.
-2. Reward **strong real popularity / engagement signals** (high upvotes, breakout growth, trending searches).
-3. Deduplicate near-identical topics — keep 8 genuinely distinct ideas spanning multiple sites!
-4. Give each pick a punchy 1-line `pitch` explaining why it will crush as a 60-second animated Short!
+1. Strictly prioritize **video direction, reelography (structures, cuts, angles, scripts for specific vibes: funny, motivational, sales/buy, likes/comments/virality), ad campaigns, filmography, storytelling, creativity & content strategy** — drop any generic off-topic idea!
+2. Prioritize **genuinely surprising / counterintuitive / unconventional ideas** over predictable textbook advice.
+3. Reward **strong real popularity / engagement signals** (high upvotes, breakout growth, trending searches).
+4. Deduplicate near-identical topics — keep 8 genuinely distinct ideas spanning multiple sites!
+5. Give each pick a punchy 1-line `pitch` explaining the exact creative/video hook and why it will crush as a 60-second animated Short!
 
 Return ONLY valid JSON:
 {{
@@ -437,9 +444,20 @@ def main():
     parser.add_argument("--scout", action="store_true", help="Run daily multi-site trend scouting")
     parser.add_argument("--rank", action="store_true", help="Run weekly ranking into app_config/sunday_candidates")
     parser.add_argument("--rank-on-saturday", action="store_true", help="Also rank automatically if today is Saturday (Day 6 IST)")
+    parser.add_argument("--clear-week", action="store_true", help="Clear existing scouted ideas for the current week before scouting fresh ones")
     parser.add_argument("--dry-run", action="store_true", help="Simulate without writing to Firestore or calling Gemini")
     parser.add_argument("--json", action="store_true", help="Output JSON summary")
     args = parser.parse_args()
+
+    if args.clear_week and not args.dry_run:
+        wk = get_week_key()
+        st = IngestionStorage(dry_run=False)
+        deleted = 0
+        for d in st.db.collection("trend_ideas").where("weekKey", "==", wk).stream():
+            if (d.to_dict() or {}).get("status") not in ("greenlit", "published"):
+                d.reference.delete()
+                deleted += 1
+        logger.info(f"Cleared {deleted} previous scouted idea(s) for week '{wk}' before fresh scout.")
 
     do_scout = args.scout or (not args.rank)
     is_saturday = current_ist_now().weekday() == 5

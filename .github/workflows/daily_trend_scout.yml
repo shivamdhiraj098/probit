@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      clear_week:
+        description: 'Clear previous scouted ideas for this week before scouting fresh ones'
+        required: false
+        default: false
+        type: boolean
       dry_run:
         description: 'Run scouting in dry-run mode without writing to Firestore'
         required: false
@@ -65,6 +70,9 @@ jobs:
           CMD_ARGS="--scout --rank-on-saturday --json"
           if [ "${{ inputs.force_rank }}" = "true" ]; then
             CMD_ARGS="$CMD_ARGS --rank"
+          fi
+          if [ "${{ inputs.clear_week }}" = "true" ]; then
+            CMD_ARGS="$CMD_ARGS --clear-week"
           fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             CMD_ARGS="$CMD_ARGS --dry-run"

@@ -99,12 +99,15 @@ def _parse_rss_items(xml_text: str, limit: int = 10) -> List[Dict[str, str]]:
 # ---------------------------------------------------------------------------
 
 REDDIT_SUBREDDITS = [
-    "marketing",
-    "Entrepreneur",
+    "videography",
+    "Filmmakers",
+    "VideoEditing",
+    "NewTubers",
+    "storytelling",
     "advertising",
     "copywriting",
     "socialmedia",
-    "digital_marketing",
+    "marketing",
 ]
 
 
@@ -147,8 +150,8 @@ def fetch_reddit_signals(limit_per_sub: int = 6) -> List[Dict[str, Any]]:
         except Exception as exc:
             logger.warning(f"Reddit ArcticShift fetch failed for r/{sub}: {exc}")
 
-    # Also grab high-engagement viral Reddit comments on marketing/consumer psychology
-    for sub in ("marketing", "entrepreneur", "advertising"):
+    # Also grab high-engagement viral Reddit comments on video direction, filmmaking, editing & ads
+    for sub in ("Filmmakers", "VideoEditing", "videography", "advertising", "socialmedia"):
         try:
             c_url = (
                 f"https://arctic-shift.photon-reddit.com/api/comments/search"
@@ -231,21 +234,21 @@ def fetch_substack_signals(limit_per_feed: int = 3) -> List[Dict[str, Any]]:
         except Exception as exc:
             logger.warning(f"Substack RSS fetch failed for {pub_name}: {exc}")
 
-    # Broad trending Substack essays in marketing / consumer psychology / brand strategy
+    # Broad trending Substack essays on video direction, reelography, ad campaigns, storytelling & content strategy
     try:
         q = urllib.parse.quote(
-            'site:substack.com ("marketing" OR "consumer psychology" OR "branding" OR "pricing" OR "viral") when:7d'
+            'site:substack.com ("video storytelling" OR "content strategy" OR "short form video" OR "advertising campaign" OR "filmmaking" OR "creative direction" OR "viral reels" OR "storytelling") when:14d'
         )
         xml_text = _http_get(f"https://news.google.com/rss/search?q={q}&hl=en-US&gl=US&ceid=US:en")
-        for item in _parse_rss_items(xml_text, limit=8):
+        for item in _parse_rss_items(xml_text, limit=10):
             results.append({
                 "source": "substack",
-                "subSource": "Substack Trending",
+                "subSource": "Substack Creative & Video Strategy",
                 "title": item["title"],
                 "url": item["url"],
                 "snippet": item["snippet"],
-                "engagement": "Trending Substack article this week",
-                "engagementNumeric": 65,
+                "engagement": "Trending Substack creative/video essay",
+                "engagementNumeric": 75,
             })
     except Exception as exc:
         logger.warning(f"Substack Google News discovery failed: {exc}")
@@ -254,15 +257,15 @@ def fetch_substack_signals(limit_per_feed: int = 3) -> List[Dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# 3. Quora (High-Interest Marketing, Consumer Psychology & Business Questions)
+# 3. Quora (Video Direction, Reelography, Storytelling, Cuts, Angles & Ad Campaigns)
 # ---------------------------------------------------------------------------
 
-def fetch_quora_signals(limit: int = 10) -> List[Dict[str, Any]]:
-    """Fetch popular Quora questions & discussions around marketing, brands, and human behavior."""
+def fetch_quora_signals(limit: int = 12) -> List[Dict[str, Any]]:
+    """Fetch popular Quora questions & discussions around video direction, filmography, storytelling & ads."""
     results: List[Dict[str, Any]] = []
     queries = [
-        'site:quora.com ("marketing" OR "branding" OR "advertising" OR "pricing psychology")',
-        'site:quora.com ("consumer behavior" OR "why do people buy" OR "business strategy" OR "viral")',
+        'site:quora.com ("video editing" OR "cinematography" OR "viral reels" OR "camera angles" OR "video hooks" OR "storytelling")',
+        'site:quora.com ("advertising campaign" OR "content strategy" OR "creative direction" OR "scriptwriting" OR "short form video")',
     ]
     seen_titles: set[str] = set()
     for raw_q in queries:
@@ -293,9 +296,9 @@ def fetch_quora_signals(limit: int = 10) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 EXPLODING_PAGES = [
-    ("Exploding Topics: Marketing", "https://explodingtopics.com/blog/marketing-trends"),
-    ("Exploding Topics: Consumer", "https://explodingtopics.com/blog/consumer-trends"),
-    ("Exploding Topics: Business", "https://explodingtopics.com/blog/business-trends"),
+    ("Exploding Topics: Social Media & Video", "https://explodingtopics.com/blog/social-media-trends"),
+    ("Exploding Topics: Marketing & Campaigns", "https://explodingtopics.com/blog/marketing-trends"),
+    ("Exploding Topics: Consumer & Creator", "https://explodingtopics.com/blog/consumer-trends"),
 ]
 
 
@@ -346,14 +349,16 @@ def fetch_exploding_topics_signals(limit: int = 12) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 ATP_SEED_STEMS = [
-    "why do consumers buy",
-    "how do brands trick",
-    "why do people trust brands",
-    "why are ads so",
-    "psychology of pricing",
-    "unconventional marketing",
-    "why do viral products",
-    "how social media algorithms",
+    "how to structure a viral reel",
+    "best camera angles for",
+    "video editing cuts that make",
+    "how to write a funny reel script",
+    "video hooks that get more comments",
+    "cinematography techniques for storytelling",
+    "how to make a motivational video",
+    "short form video script formula",
+    "unconventional advertising campaigns",
+    "how to shoot ads that sell",
 ]
 
 
@@ -430,33 +435,37 @@ def fetch_google_trends_signals(limit: int = 12) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 def fetch_hn_marketing_signals(limit: int = 8) -> List[Dict[str, Any]]:
-    """Fetch high-score marketing, consumer behavior, pricing & product discussions + top comments from HN."""
+    """Fetch high-score filmmaking, storytelling, video editing, creative & advertising discussions from HN."""
     results: List[Dict[str, Any]] = []
-    since_epoch = int((datetime.now(timezone.utc) - timedelta(days=14)).timestamp())
-    try:
-        url = (
-            "https://hn.algolia.com/api/v1/search"
-            f"?query=marketing&tags=story&numericFilters=points>25&hitsPerPage={limit}"
-        )
-        data = json.loads(_http_get(url))
-        for hit in data.get("hits") or []:
-            title = (hit.get("title") or "").strip()
-            if not title:
-                continue
-            pts = int(hit.get("points") or 0)
-            nc = int(hit.get("num_comments") or 0)
-            oid = hit.get("objectID") or ""
-            results.append({
-                "source": "comments",
-                "subSource": "Hacker News Discussion",
-                "title": title,
-                "url": hit.get("url") or f"https://news.ycombinator.com/item?id={oid}",
-                "snippet": _strip_html(hit.get("story_text") or f"Viral discussion with {pts} points and {nc} comments on Hacker News.", 300),
-                "engagement": f"{pts} points, {nc} comments on HN",
-                "engagementNumeric": pts + nc,
-            })
-    except Exception as exc:
-        logger.warning(f"HN Algolia fetch failed: {exc}")
+    seen_ids: set[str] = set()
+    for term in ("storytelling", "filmmaking", "advertising", "cinematography"):
+        try:
+            url = (
+                "https://hn.algolia.com/api/v1/search"
+                f"?query={urllib.parse.quote(term)}&tags=story&numericFilters=points>25&hitsPerPage=3"
+            )
+            data = json.loads(_http_get(url))
+            for hit in data.get("hits") or []:
+                oid = str(hit.get("objectID") or "")
+                title = (hit.get("title") or "").strip()
+                if not title or oid in seen_ids:
+                    continue
+                seen_ids.add(oid)
+                pts = int(hit.get("points") or 0)
+                nc = int(hit.get("num_comments") or 0)
+                results.append({
+                    "source": "comments",
+                    "subSource": f"HN Discussion ({term})",
+                    "title": title,
+                    "url": hit.get("url") or f"https://news.ycombinator.com/item?id={oid}",
+                    "snippet": _strip_html(hit.get("story_text") or f"High-engagement discussion ({pts} points, {nc} comments) on {term}.", 300),
+                    "engagement": f"{pts} points, {nc} comments on HN",
+                    "engagementNumeric": pts + nc,
+                })
+                if len(results) >= limit:
+                    return results
+        except Exception as exc:
+            logger.warning(f"HN Algolia fetch failed for '{term}': {exc}")
     return results
 
 

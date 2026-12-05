@@ -580,24 +580,25 @@ def generate_trend_storyboard(
     skill_context = get_script_skill_context(style)
     skill_block = f"\n{skill_context}\n" if skill_context else ""
 
-    prompt = f"""You are a viral animated explainer director creating Probit's **Sunday Wildcard Video** (a 60-second animated breakdown of the week's #1 most unconventional, popular internet idea — NOT an academic paper!).
+    prompt = f"""You are a viral animated explainer & creative director creating Probit's **Sunday Wildcard Video** (a 60-second animated breakdown of the week's #1 unconventional idea in **video direction, reelography, cuts/angles/scripts for a predetermined vibe — funny, motivational, sales/buy, or likes/comments/virality — content strategy, ad campaigns, filmography, storytelling & creativity**).
 Break this greenlit trend idea into **12 to 16 rapid visual beats** (EXACTLY 12, 13, 14, 15, or 16 beats; total 115-150 words across all beats, 7-13 words per beat = 2.5-4.0 seconds per beat!).
 {skill_block}
 GREENLIT SUNDAY TREND IDEA (ONLY use facts grounded here — never invent fake statistics!):
 - Title: {idea.get('title')}
+- Vibe / Craft Category: {idea.get('vibeCategory') or 'Video Direction & Storytelling'}
 - Source: {idea.get('source')} ({source_name})
 - Why Popular / Engagement Proof: {idea.get('whyPopular')}
 - Unconventional Angle / Pitch: {idea.get('pitch') or idea.get('unconventionalAngle')}
 - Summary: {idea.get('summary')}
-- Key Grounded Facts / Quotes: {json.dumps(idea.get('keyFacts') or [], default=str)}
+- Key Grounded Facts / Techniques: {json.dumps(idea.get('keyFacts') or [], default=str)}
 - Takeaway: {idea.get('takeaway')}
 - Animation style today: Day {day_number}/{total_styles} - {style['name']} ({style['category']}, engine={style.get('engine', 'canvas2d')})
 
 MANDATORY SIMPLE-ENGLISH STORY FLOW (across 12-16 beats):
-- Beats 1-3 (`role="intro"`): Scroll-stopping hook + mention where people have been talking about this ({source_name}).
-- Beats 4-6 (`role="what_happened"`): What people noticed / the viral post, trend, or unconventional behavior.
-- Beats 7-10 (`role="findings"`): Why it's blowing up & the surprising consumer/human psychology behind it.
-- Beats 11-13 (`role="takeaway"`): Clear, memorable, practical takeaway anyone can apply.
+- Beats 1-3 (`role="intro"`): Scroll-stopping hook naming the target vibe/creative problem + crediting where creators/marketers are talking about this ({source_name}).
+- Beats 4-6 (`role="what_happened"`): Break down the exact unconventional video structure, cuts, camera angles, script formula, or campaign move!
+- Beats 7-10 (`role="findings"`): Show WHY it works psychologically (contrast the boring default vs. the winning creative/direction choice!).
+- Beats 11-13 (`role="takeaway"`): Clear, immediately usable blueprint creators can copy on their very next shoot/reel/campaign.
 - Last Beat (`role="outro"`): `narration` MUST be exactly: "{STANDARD_OUTRO}"
 
 NON-NEGOTIABLE VISUAL & WORD-SYNC RULES:

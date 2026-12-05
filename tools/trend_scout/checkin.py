@@ -85,7 +85,8 @@ def main():
         print(f"Current Greenlight: [{gl.get('ideaId')}] {gl.get('idea', {}).get('title')} (published={gl.get('published')})")
     print()
     for idea in res["topIdeas"]:
-        print(f"#{idea.get('rank')} [{idea.get('source').upper()} - {idea.get('subSource')}] (Score: {idea.get('finalScore')})")
+        cat = idea.get("vibeCategory") or "Video Direction & Storytelling"
+        print(f"#{idea.get('rank')} [{cat}] [{idea.get('source').upper()} - {idea.get('subSource')}] (Score: {idea.get('finalScore')})")
         print(f"   Title: {idea.get('title')}")
         print(f"   Why Popular: {idea.get('whyPopular')}")
         print(f"   Unconventional Pitch: {idea.get('pitch') or idea.get('unconventionalAngle')}")

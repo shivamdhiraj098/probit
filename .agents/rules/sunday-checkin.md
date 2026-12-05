@@ -17,6 +17,9 @@ description: Probit Sunday Wildcard Trend Video check-in & greenlight protocol p
    - Run `python -m tools.trend_scout.greenlight --pick <N> --json` (adding `--trigger-now` if today is already Sunday IST or the user asks to generate it right away).
    - Confirm the chosen idea is locked into Firestore `app_config/sunday_greenlight` for Sunday's automated video run.
 
-3. **Non-Negotiable Video Standards (Never Break)**:
+3. **Sunday Trend Topic Niche (Strict Focus)**:
+   - Every scouted/ranked Sunday idea MUST focus on **Video Direction, Reelography** (exact video/reel structures, cuts, camera angles & scripts for predetermined vibes: **funny**, **motivational**, **sales/buy**, **likes/comments/virality**), **Content Strategy**, **Advertisements & Campaigns**, **Filmography**, **Storytelling**, **Creativity**, and **Unconventional Ideas**.
+
+4. **Non-Negotiable Video Standards (Never Break)**:
    - Monday–Saturday = Research paper summary videos; **Sunday = User-greenlit Trend Idea video** (never post a research paper on Sunday).
    - Every single video (Mon–Sun) MUST maintain: **12–16 Rapid Visual Beats**, **Audio-First**, **Cue-Synced AI Animation Coding**, and **mandatory human figures + concrete story elements in every beat**, rendered full-bleed `1080×1920` via deterministic frame capture.
