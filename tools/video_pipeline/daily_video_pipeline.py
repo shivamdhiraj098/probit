@@ -12,7 +12,7 @@ Flow:
 """
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
@@ -27,11 +27,12 @@ from tools.video_pipeline.publishers.make_webhook import publish_to_make_webhook
 from tools.video_pipeline.publishers.video_host import upload_video_for_social
 from tools.video_pipeline.publishers.youtube import publish_to_youtube_shorts
 from tools.video_pipeline.renderer import render_video
-from tools.video_pipeline.script_generator import generate_storyboard
+from tools.video_pipeline.script_generator import generate_storyboard, generate_trend_storyboard
 from tools.video_pipeline.styles import ANIMATION_STYLES, get_style_by_index
 
 logger = logging.getLogger("probit.video.daily")
 load_env()
+IST = timezone(timedelta(hours=5, minutes=30))
 
 
 def _get_video_pipeline_state(storage: IngestionStorage) -> Dict[str, Any]:
@@ -67,16 +68,50 @@ def _advance_video_pipeline_state(
     storage.db.collection("app_config").document("video_pipeline").set(payload, merge=True)
 
 
+def _get_sunday_greenlight(storage: IngestionStorage) -> Optional[Dict[str, Any]]:
+    if storage.dry_run:
+        return {
+            "ideaId": "trend_dry_run_sample",
+            "sundayDate": datetime.now(IST).strftime("%Y-%m-%d"),
+            "published": False,
+            "idea": {
+                "id": "trend_dry_run_sample",
+                "title": "Why Anti-Marketing Campaigns Are Outperforming Polished Ads",
+                "source": "reddit",
+                "subSource": "r/marketing",
+                "whyPopular": "1.8k upvotes & 340 comments this week on r/marketing",
+                "unconventionalAngle": "Brands deliberately looking imperfect trigger higher authenticity trust than slick studio ads.",
+                "summary": "Marketers on Reddit compared polished studio ads with raw, self-aware anti-marketing posts and noticed audiences engaged far more with unscripted honesty.",
+                "takeaway": "Drop over-polished corporate scripts and test one honest, behind-the-scenes hook this week.",
+                "keyFacts": ["Raw human stories outperformed corporate templates in community polls."],
+            },
+        }
+    doc = storage.db.collection("app_config").document("sunday_greenlight").get()
+    if not doc.exists:
+        return None
+    return doc.to_dict() or None
+
+
 def run_daily_video_pipeline(
     dry_run: bool = False,
     style_index_override: Optional[int] = None,
     output_dir: str = "output/videos",
     skip_publish: bool = False,
     force: bool = False,
+    content_mode: str = "auto",
 ) -> Dict[str, Any]:
-    """Execute the daily 60-second video generation and publishing pipeline."""
+    """Execute the daily 60-second video generation and publishing pipeline.
+
+    - Mon-Sat (`content_mode='auto'` or `'research'`): Research Paper summary video.
+    - Sunday (`content_mode='auto'` on Sunday IST, or `'sunday_trend'`): User-greenlit
+      Sunday Wildcard Trend Video (never posts a research paper on Sunday!).
+    """
     now = datetime.now(timezone.utc)
+    now_ist = datetime.now(IST)
     date_slug = now.strftime("%Y-%m-%d")
+    is_sunday_trend = (content_mode == "sunday_trend") or (
+        content_mode == "auto" and now_ist.weekday() == 6
+    )
     storage = IngestionStorage(dry_run=dry_run)
 
     state = _get_video_pipeline_state(storage)
@@ -90,26 +125,53 @@ def run_daily_video_pipeline(
             "lastStyleName": state.get("lastStyleName"),
         }
 
-    # 1. Fetch Today's concept
-    if dry_run:
-        concept = {
-            "id": "concept_doi_10_1093_jcr_ucad014",
-            "title": "How Human-Like AI Dialogue Builds Stronger Brand Relationships",
-            "summary": "Researchers tested four experiments on conversational AI and found that human-like turn-taking and grounding make consumers feel genuine intimacy with a brand.",
-            "takeaway": "Design brand chatbots to ask natural follow-up questions and acknowledge previous answers.",
-            "evidenceLevel": "randomized_experiment",
-            "evidenceSummary": "Four controlled experiments published in the Journal of Consumer Research.",
-            "sources": [{"title": "Journal of Consumer Research (2023)", "url": "https://doi.org/10.1093/jcr/ucad014"}],
-        }
+    # 1. Fetch Today's content (Sunday Wildcard Trend Idea vs. Mon-Sat Research Paper)
+    greenlight_doc: Optional[Dict[str, Any]] = None
+    concept: Dict[str, Any] = {}
+    sunday_idea: Optional[Dict[str, Any]] = None
+
+    if is_sunday_trend:
+        greenlight_doc = _get_sunday_greenlight(storage)
+        has_active_greenlight = bool(
+            greenlight_doc
+            and greenlight_doc.get("idea")
+            and (dry_run or force or not greenlight_doc.get("published"))
+        )
+        if not has_active_greenlight:
+            logger.info(
+                "Sunday Trend Day: waiting for user greenlight in chat ('checking in'). "
+                "Skipping cleanly without generating a research paper video."
+            )
+            return {
+                "date": date_slug,
+                "mode": "dry_run" if dry_run else "live",
+                "contentType": "sunday_trend",
+                "status": "waiting_for_sunday_greenlight",
+                "message": "No greenlit Sunday idea found in app_config/sunday_greenlight. Message 'checking in' in chat to review & greenlight one!",
+            }
+        sunday_idea = dict(greenlight_doc["idea"])
+        content_id = str(greenlight_doc.get("ideaId") or sunday_idea.get("id") or "sunday_trend")
     else:
-        today_id = storage.get_today_concept_id()
-        if not today_id:
-            raise RuntimeError("No active conceptId found in app_config/today.")
-        doc = storage.db.collection("concepts").document(today_id).get()
-        if not doc.exists:
-            raise RuntimeError(f"Active concept '{today_id}' not found in 'concepts' collection.")
-        concept = doc.to_dict() or {}
-        concept["id"] = doc.id
+        if dry_run:
+            concept = {
+                "id": "concept_doi_10_1093_jcr_ucad014",
+                "title": "How Human-Like AI Dialogue Builds Stronger Brand Relationships",
+                "summary": "Researchers tested four experiments on conversational AI and found that human-like turn-taking and grounding make consumers feel genuine intimacy with a brand.",
+                "takeaway": "Design brand chatbots to ask natural follow-up questions and acknowledge previous answers.",
+                "evidenceLevel": "randomized_experiment",
+                "evidenceSummary": "Four controlled experiments published in the Journal of Consumer Research.",
+                "sources": [{"title": "Journal of Consumer Research (2023)", "url": "https://doi.org/10.1093/jcr/ucad014"}],
+            }
+        else:
+            today_id = storage.get_today_concept_id()
+            if not today_id:
+                raise RuntimeError("No active conceptId found in app_config/today.")
+            doc = storage.db.collection("concepts").document(today_id).get()
+            if not doc.exists:
+                raise RuntimeError(f"Active concept '{today_id}' not found in 'concepts' collection.")
+            concept = doc.to_dict() or {}
+            concept["id"] = doc.id
+        content_id = str(concept["id"])
 
     # 2. Pick today's animation style (0..len(ANIMATION_STYLES)-1 in shuffled sequence)
     total_styles = len(ANIMATION_STYLES)
@@ -121,12 +183,16 @@ def run_daily_video_pipeline(
     style = get_style_by_index(style_idx)
     day_number = style_idx + 1
     logger.info(
-        f"Today's video: concept='{concept['id']}', Day {day_number}/{total_styles}, "
+        f"Today's video ({'SUNDAY TREND' if is_sunday_trend else 'RESEARCH PAPER'}): "
+        f"id='{content_id}', Day {day_number}/{total_styles}, "
         f"Style='{style['name']}' (engine={style.get('engine', 'canvas2d')})"
     )
 
-    # 3. Generate 60-second storyboard
-    storyboard = generate_storyboard(concept, style, day_number=day_number, dry_run=dry_run)
+    # 3. Generate 60-second 12-16 rapid visual beat storyboard
+    if is_sunday_trend and sunday_idea is not None:
+        storyboard = generate_trend_storyboard(sunday_idea, style, day_number=day_number, dry_run=dry_run)
+    else:
+        storyboard = generate_storyboard(concept, style, day_number=day_number, dry_run=dry_run)
 
     # 4. Render 1080x1920 video
     out_root = Path(output_dir)
@@ -183,20 +249,36 @@ def run_daily_video_pipeline(
             dry_run=dry_run,
         )
 
-    # 6. Advance style index for tomorrow (only on non-dry-run)
+    # 6. Advance style index for tomorrow (and mark Sunday greenlight published if applicable)
     if not dry_run:
         _advance_video_pipeline_state(
             storage=storage,
             next_index=(style_idx + 1) % len(ANIMATION_STYLES),
-            last_concept_id=concept["id"],
+            last_concept_id=content_id,
             last_style_name=style["name"],
             run_date=date_slug,
         )
+        if is_sunday_trend and greenlight_doc:
+            published_url = yt_result.get("url")
+            storage.db.collection("app_config").document("sunday_greenlight").set(
+                {
+                    "published": True,
+                    "publishedAt": datetime.now(timezone.utc).isoformat(),
+                    "publishedUrl": published_url,
+                },
+                merge=True,
+            )
+            if greenlight_doc.get("ideaId"):
+                storage.db.collection("trend_ideas").document(str(greenlight_doc["ideaId"])).set(
+                    {"status": "published", "publishedUrl": published_url},
+                    merge=True,
+                )
 
     return {
         "date": date_slug,
         "mode": "dry_run" if dry_run else "live",
-        "conceptId": concept["id"],
+        "contentType": "sunday_trend" if is_sunday_trend else "research",
+        "conceptId": content_id,
         "dayNumber": day_number,
         "styleIndex": style_idx,
         "styleName": style["name"],
@@ -212,10 +294,17 @@ def run_daily_video_pipeline(
 def main():
     parser = argparse.ArgumentParser(description="Probit Daily 60-Second Story Video Pipeline")
     parser.add_argument("--dry-run", action="store_true", help="Generate storyboard + HTML5 preview without publishing")
-    parser.add_argument("--style-index", type=int, default=None, help="Override style index (0..30)")
+    parser.add_argument("--style-index", type=int, default=None, help="Override style index (0..99)")
     parser.add_argument("--output-dir", type=str, default="output/videos", help="Output directory for videos")
     parser.add_argument("--skip-publish", action="store_true", help="Render video without uploading to social platforms")
     parser.add_argument("--force", action="store_true", help="Force render/publish even if already published today")
+    parser.add_argument(
+        "--mode",
+        type=str,
+        choices=["auto", "research", "sunday_trend"],
+        default="auto",
+        help="Content mode: auto (Mon-Sat research, Sunday trend), research, or sunday_trend",
+    )
     parser.add_argument("--json", action="store_true", help="Print JSON result")
     args = parser.parse_args()
 
@@ -225,12 +314,13 @@ def main():
         output_dir=args.output_dir,
         skip_publish=args.skip_publish,
         force=args.force,
+        content_mode=args.mode,
     )
 
     if args.json:
         print(json.dumps(result, indent=2))
-    elif result.get("status") == "skipped_already_published_today":
-        print(f"Skipped: already published today ({result['date']}) -> {result.get('lastStyleName')}")
+    elif result.get("status") in ("skipped_already_published_today", "waiting_for_sunday_greenlight"):
+        print(f"Status: {result['status']} ({result['date']})")
     else:
         print(f"Day {result['dayNumber']}/{len(ANIMATION_STYLES)} ({result['styleName']}) -> {result['artifactPath']}")
         print(f"Next Style: {result['nextStyleName']}")

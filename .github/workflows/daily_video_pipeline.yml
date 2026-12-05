@@ -23,6 +23,11 @@ on:
         required: false
         default: false
         type: boolean
+      mode:
+        description: 'Content mode: auto (Mon-Sat research, Sunday greenlit trend), research, or sunday_trend'
+        required: false
+        default: 'auto'
+        type: string
 
 concurrency:
   group: daily-video-pipeline
@@ -84,6 +89,8 @@ jobs:
           if [ "${{ inputs.force }}" = "true" ]; then
             CMD_ARGS="$CMD_ARGS --force"
           fi
+          MODE="${{ inputs.mode || 'auto' }}"
+          CMD_ARGS="$CMD_ARGS --mode $MODE"
           python -m tools.video_pipeline.daily_video_pipeline $CMD_ARGS
 
       - name: Upload generated video artifact

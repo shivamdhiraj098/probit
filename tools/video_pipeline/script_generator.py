@@ -425,3 +425,260 @@ Return ONLY valid JSON:
 
     logger.warning("All Gemini models failed; using deterministic 12-beat fallback storyboard.")
     return _build_fallback_storyboard(concept, style, day_number)
+
+
+def _build_fallback_trend_storyboard(
+    idea: Dict[str, Any],
+    style: Dict[str, Any],
+    day_number: int,
+) -> VideoStoryboard:
+    """Deterministic 12-beat fallback storyboard for Sunday Wildcard Trend Videos."""
+    title = str(idea.get("title") or "Why Everyone Is Talking About This Marketing Trend")
+    source_name = str(idea.get("subSource") or idea.get("source") or "Viral Internet Trend")
+    why_popular = str(idea.get("whyPopular") or "Trending across the internet this week")
+    angle = str(idea.get("unconventionalAngle") or idea.get("pitch") or "There is a surprising psychological twist behind why this works.")
+    summary = str(idea.get("summary") or title)
+    takeaway = str(idea.get("takeaway") or "Spot unconventional audience patterns early and test them in your own work.")
+    citation = f"Sunday Trend Pick • {source_name}"[:90]
+    total_styles = len(ANIMATION_STYLES)
+
+    sum_phrases = _split_into_short_phrases(summary, 11)
+    ang_phrases = _split_into_short_phrases(angle, 11)
+    tk_phrases = _split_into_short_phrases(takeaway, 11)
+
+    p1 = ang_phrases[0] if ang_phrases else "Everyone online has been debating this surprising idea all week."
+    p2 = sum_phrases[0] if len(sum_phrases) > 0 else "Most people assume the obvious approach wins every single time."
+    p3 = sum_phrases[1] if len(sum_phrases) > 1 else "Yet real people online kept sharing the exact opposite experience."
+    p4 = sum_phrases[2] if len(sum_phrases) > 2 else "Look closer and the hidden human psychology becomes crystal clear."
+    pt1 = tk_phrases[0] if tk_phrases else takeaway
+
+    scenes = [
+        StoryScene(
+            sceneNumber=1, role="intro", headline="Sunday Wildcard", topStamp="SUNDAY TREND",
+            visualCue="human_chat",
+            visualAction="A surprised everyday person scrolls a glowing phone as viral fire and star icons burst outward.",
+            popCues=[PopCue(triggerWord="week", label="HOT", sfx="pop")],
+            narration=f"This week, one unconventional idea blew up on {source_name}.",
+        ),
+        StoryScene(
+            sceneNumber=2, role="intro", headline="The Viral Hook", topStamp="VIRAL PICK",
+            visualCue="crowd_row",
+            visualAction="Three curious people lean in pointing at a glowing headline card popping up above them.",
+            popCues=[PopCue(triggerWord="everyone", label="★", sfx="pop")],
+            narration=f"Everyone is talking about {title.rstrip('.!?').lower()}.",
+        ),
+        StoryScene(
+            sceneNumber=3, role="intro", headline="Why It Blew Up", topStamp="TRENDING",
+            visualCue="badge_stamp",
+            visualAction="A presenter holds up an engagement counter jumping upward while onlookers nod excitedly.",
+            popCues=[PopCue(triggerWord="people", label="↑", sfx="ding")],
+            narration=f"Thousands of people reacted because {why_popular[:70].rstrip('.')}.",
+        ),
+        StoryScene(
+            sceneNumber=4, role="what_happened", headline="The Old Assumption", topStamp="OLD MYTH",
+            visualCue="cross_out",
+            visualAction="Two stiff figures follow an outdated checklist as bold red X marks stamp over it.",
+            popCues=[PopCue(triggerWord="obvious", label="✕", sfx="cross")],
+            narration=p2,
+        ),
+        StoryScene(
+            sceneNumber=5, role="what_happened", headline="The Real Twist", topStamp="THE TWIST",
+            visualCue="split_compare",
+            visualAction="Split screen: left crowd yawns at generic ads while right crowd lights up around a bold new idea.",
+            popCues=[PopCue(triggerWord="opposite", label="A vs B", sfx="whoosh")],
+            narration=p3,
+        ),
+        StoryScene(
+            sceneNumber=6, role="what_happened", headline="Unconventional Angle", topStamp="PLOT TWIST",
+            visualCue="experiment_lab",
+            visualAction="A thinker draws a glowing arrow on a board connecting human faces to a pulsing lightbulb.",
+            popCues=[PopCue(triggerWord="surprising", label="!", sfx="pop")],
+            narration=p1,
+        ),
+        StoryScene(
+            sceneNumber=7, role="findings", headline="Why It Works", topStamp="WHY IT WORKS",
+            visualCue="meter_rise",
+            visualAction="A smiling human stands beside a rising attention meter as sparks shoot upward.",
+            popCues=[PopCue(triggerWord="psychology", label="✓", sfx="ding")],
+            narration=p4,
+        ),
+        StoryScene(
+            sceneNumber=8, role="findings", headline="Human Behavior", topStamp="ATTENTION ↑",
+            visualCue="human_chat",
+            visualAction="A customer smiles at a friendly glowing message while floating hearts drift upward.",
+            popCues=[PopCue(triggerWord="real", label="♥", sfx="pop")],
+            narration="People immediately notice anything that breaks the boring everyday pattern.",
+        ),
+        StoryScene(
+            sceneNumber=9, role="findings", headline="What Fails", topStamp="SKIP THIS",
+            visualCue="cross_out",
+            visualAction="Three copycat characters hold identical grey signs as red X crosses stamp above them.",
+            popCues=[PopCue(triggerWord="copying", label="✕", sfx="cross")],
+            narration="Blindly copying what everyone else already posts loses attention fast.",
+        ),
+        StoryScene(
+            sceneNumber=10, role="findings", headline="Winning Move", topStamp="STAND OUT",
+            visualCue="crowd_celebrate",
+            visualAction="A crowd of four happy people cheers under a bright gold trophy and checkmark badge.",
+            popCues=[PopCue(triggerWord="curiosity", label="100%", sfx="ding")],
+            narration="Fresh angles win because curiosity beats repetition every single time.",
+        ),
+        StoryScene(
+            sceneNumber=11, role="takeaway", headline="Sunday Takeaway", topStamp="TAKEAWAY",
+            visualCue="lightbulb_action",
+            visualAction="A confident creator points up to a glowing golden lightbulb above two nodding listeners.",
+            popCues=[PopCue(triggerWord="takeaway", label="✦", sfx="ding")],
+            narration=f"The simple takeaway: {pt1}",
+        ),
+        StoryScene(
+            sceneNumber=12, role="outro", headline="See You Tomorrow", topStamp=f"SUNDAY • DAY {day_number}",
+            visualCue="outro_wave",
+            visualAction="The friendly host waves cheerfully to the viewer as glowing stars rise and a follow badge pops in.",
+            popCues=[PopCue(triggerWord="Follow", label="FOLLOW", sfx="ding")],
+            narration=STANDARD_OUTRO,
+        ),
+    ]
+
+    return VideoStoryboard(
+        conceptId=str(idea.get("id") or "sunday_trend"),
+        title=title,
+        styleIndex=style["index"],
+        styleName=style["name"],
+        dayNumber=day_number,
+        totalStyles=total_styles,
+        citation=citation,
+        youtubeTitle=f"{title[:70]} #Shorts",
+        captionDescription=(
+            f"Sunday Wildcard Pick: {title}\n\n"
+            f"Spotted on {source_name} ({why_popular}).\n"
+            f"Day {day_number}/{total_styles} • {style['name']} Animation Style"
+        ),
+        hashtags=["#MarketingTrends", "#ConsumerPsychology", "#SundayWildcard", "#Shorts", "#Reels", "#Probit"],
+        scenes=scenes,
+    )
+
+
+def generate_trend_storyboard(
+    idea: Dict[str, Any],
+    style: Dict[str, Any],
+    day_number: int,
+    dry_run: bool = False,
+) -> VideoStoryboard:
+    """Generate a 12-16 rapid visual beat storyboard for Sunday's greenlit Viral/Unconventional Trend Idea."""
+    if dry_run:
+        logger.info("[Dry-Run] Generating deterministic 12-beat Sunday Trend storyboard without Gemini API call.")
+        return _build_fallback_trend_storyboard(idea, style, day_number)
+
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        logger.warning("GEMINI_API_KEY not found; using deterministic 12-beat Sunday Trend fallback.")
+        return _build_fallback_trend_storyboard(idea, style, day_number)
+
+    source_name = str(idea.get("subSource") or idea.get("source") or "Viral Trend")
+    citation = f"Sunday Trend Pick • {source_name}"[:90]
+    total_styles = len(ANIMATION_STYLES)
+    skill_context = get_script_skill_context(style)
+    skill_block = f"\n{skill_context}\n" if skill_context else ""
+
+    prompt = f"""You are a viral animated explainer director creating Probit's **Sunday Wildcard Video** (a 60-second animated breakdown of the week's #1 most unconventional, popular internet idea — NOT an academic paper!).
+Break this greenlit trend idea into **12 to 16 rapid visual beats** (EXACTLY 12, 13, 14, 15, or 16 beats; total 115-150 words across all beats, 7-13 words per beat = 2.5-4.0 seconds per beat!).
+{skill_block}
+GREENLIT SUNDAY TREND IDEA (ONLY use facts grounded here — never invent fake statistics!):
+- Title: {idea.get('title')}
+- Source: {idea.get('source')} ({source_name})
+- Why Popular / Engagement Proof: {idea.get('whyPopular')}
+- Unconventional Angle / Pitch: {idea.get('pitch') or idea.get('unconventionalAngle')}
+- Summary: {idea.get('summary')}
+- Key Grounded Facts / Quotes: {json.dumps(idea.get('keyFacts') or [], default=str)}
+- Takeaway: {idea.get('takeaway')}
+- Animation style today: Day {day_number}/{total_styles} - {style['name']} ({style['category']}, engine={style.get('engine', 'canvas2d')})
+
+MANDATORY SIMPLE-ENGLISH STORY FLOW (across 12-16 beats):
+- Beats 1-3 (`role="intro"`): Scroll-stopping hook + mention where people have been talking about this ({source_name}).
+- Beats 4-6 (`role="what_happened"`): What people noticed / the viral post, trend, or unconventional behavior.
+- Beats 7-10 (`role="findings"`): Why it's blowing up & the surprising consumer/human psychology behind it.
+- Beats 11-13 (`role="takeaway"`): Clear, memorable, practical takeaway anyone can apply.
+- Last Beat (`role="outro"`): `narration` MUST be exactly: "{STANDARD_OUTRO}"
+
+NON-NEGOTIABLE VISUAL & WORD-SYNC RULES:
+1. **MANDATORY HUMAN FIGURES + OTHER ELEMENTS IN EVERY SINGLE BEAT**:
+   - EVERY beat's `visualAction` MUST feature **at least one expressive human figure** (creator, shopper, everyday person, founder, crowd) **actively interacting with concrete story props/elements** (phones, storefronts, charts, glowing orbs, speech bubbles, giant stamps, meters, clocks, icons).
+   - NEVER write an abstract-only beat without human characters!
+2. Every beat MUST have ONE specific, literal `visualAction` acting out the exact words spoken in THAT beat.
+3. Every beat MUST have a bold 1-3 word `topStamp` in ALL CAPS (e.g. "SUNDAY PICK", "PLOT TWIST", "WHY IT WORKS", "TAKEAWAY").
+4. Every beat MUST include 1 to 3 `popCues`:
+   - `triggerWord`: an EXACT word appearing in that beat's `narration` (case-insensitive)
+   - `label`: short 1-word or symbol badge ("1", "✓", "✕", "♥", "HOT", "↑")
+   - `sfx`: `"pop"` | `"ding"` | `"cross"` | `"whoosh"`
+5. Choose `visualCue` from: `human_chat`, `crowd_row`, `split_compare`, `cross_out`, `meter_rise`, `experiment_lab`, `lightbulb_action`, `crowd_celebrate`, `badge_stamp`, `outro_wave`.
+
+Return ONLY valid JSON:
+{{
+  "youtubeTitle": "Punchy viral title under 75 chars ending with #Shorts",
+  "captionDescription": "2-3 crisp sentences crediting the trend source and unconventional takeaway",
+  "hashtags": ["#MarketingTrends", "#ConsumerPsychology", "#SundayWildcard", "#Shorts", "#Reels", "#Probit"],
+  "scenes": [
+    {{
+      "sceneNumber": 1,
+      "role": "intro",
+      "headline": "...",
+      "topStamp": "SUNDAY PICK",
+      "visualCue": "human_chat",
+      "visualAction": "...",
+      "statCallout": "",
+      "popCues": [{{"triggerWord": "...", "label": "HOT", "sfx": "pop"}}],
+      "narration": "..."
+    }}
+  ]
+}}"""
+
+    try:
+        from google import genai
+        from google.genai import types
+        client = genai.Client(api_key=api_key, http_options={"timeout": 90000})
+    except Exception as exc:
+        logger.warning(f"Gemini client unavailable ({exc}); using deterministic 12-beat Sunday Trend fallback.")
+        return _build_fallback_trend_storyboard(idea, style, day_number)
+
+    for model_id in SCRIPT_MODELS:
+        for attempt in (1, 2):
+            try:
+                response = client.models.generate_content(
+                    model=model_id,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.6,
+                    ),
+                )
+                raw = json.loads(response.text)
+                scenes = [StoryScene(**s) for s in raw["scenes"]]
+                if len(scenes) < 12 or len(scenes) > 16:
+                    raise ValueError(f"Expected 12-16 rapid visual beats, got {len(scenes)}")
+                for idx, sc in enumerate(scenes, start=1):
+                    sc.sceneNumber = idx
+                scenes[-1].role = "outro"
+                scenes[-1].narration = STANDARD_OUTRO
+                logger.info(f"Generated {len(scenes)}-beat Sunday Trend storyboard with {model_id}.")
+                return VideoStoryboard(
+                    conceptId=str(idea.get("id") or "sunday_trend"),
+                    title=str(idea.get("title") or "Sunday Trend Breakdown"),
+                    styleIndex=style["index"],
+                    styleName=style["name"],
+                    dayNumber=day_number,
+                    totalStyles=total_styles,
+                    citation=citation,
+                    youtubeTitle=raw.get("youtubeTitle", f"{str(idea.get('title', 'Sunday Trend'))[:70]} #Shorts"),
+                    captionDescription=raw.get("captionDescription", ""),
+                    hashtags=raw.get("hashtags", ["#MarketingTrends", "#SundayWildcard", "#Shorts", "#Reels", "#Probit"]),
+                    scenes=scenes,
+                )
+            except Exception as exc:
+                logger.warning(f"Sunday Trend storyboard with {model_id} (attempt {attempt}/2) failed ({exc}).")
+                if attempt == 1 and ("503" in str(exc) or "UNAVAILABLE" in str(exc)):
+                    time.sleep(2.5)
+                    continue
+                break
+
+    logger.warning("All Gemini models failed for Sunday Trend storyboard; using deterministic 12-beat fallback.")
+    return _build_fallback_trend_storyboard(idea, style, day_number)

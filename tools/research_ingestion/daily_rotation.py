@@ -45,7 +45,7 @@ class DailyRotationResult(BaseModel):
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     mode: str = Field(..., description="'live' or 'dry_run'")
     firebaseProject: str = Field(default=FIREBASE_PROJECT_ID)
-    status: str = Field(..., description="'rotated', 'skipped_already_rotated', 'skipped_no_eligible', 'failed'")
+    status: str = Field(..., description="'rotated', 'skipped_already_rotated', 'skipped_sunday_trend_day', 'skipped_no_eligible', 'failed'")
     rotationDate: str = Field(..., description="Target calendar date YYYY-MM-DD (UTC)")
     previousConceptId: Optional[str] = Field(default=None)
     selectedConceptId: Optional[str] = Field(default=None)
@@ -232,11 +232,27 @@ def rotate_daily_concept(
         except ValueError as exc:
             raise ValueError(f"Invalid target_date format '{target_date}'. Expected YYYY-MM-DD.") from exc
     else:
+        parsed_date = now
         rotation_date = now.strftime("%Y-%m-%d")
     run_id = f"rot_{now.strftime('%Y%m%d_%H%M%S')}"
     mode_label = "dry_run" if dry_run else "live"
 
     logger.info(f"=== Starting Daily Concept Rotation [{run_id}] - Date: {rotation_date} (Mode: {mode_label.upper()}) ===")
+
+    # 0. Sunday Wildcard Trend Day: do NOT rotate or discard a research paper on Sundays!
+    # Exiting cleanly lets daily_video_pipeline.yml chain automatically and render the user's greenlit Sunday Trend Video.
+    if not force and parsed_date.weekday() == 6:
+        reason = f"Sunday Trend Day ({rotation_date}): preserving research papers for Mon-Sat; daily video pipeline will use the greenlit Sunday trend idea."
+        logger.info(f"    -> {reason}")
+        return DailyRotationResult(
+            runId=run_id,
+            mode=mode_label,
+            status="skipped_sunday_trend_day",
+            rotationDate=rotation_date,
+            selectionReason=reason,
+            todayUpdated=False,
+            learnerProgressPreserved=True,
+        )
 
     if storage is not None:
         store = storage

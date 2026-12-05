@@ -1,0 +1,87 @@
+name: Daily Trend Scout & Saturday Ranker
+
+on:
+  workflow_run:
+    workflows: ["Daily Concept Rotation"]
+    types: [completed]
+  schedule:
+    - cron: '41 2 * * *' # 08:11 AM IST backup daily schedule
+  workflow_dispatch:
+    inputs:
+      force_rank:
+        description: 'Force Day-6 weekly ranking even if today is not Saturday'
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: 'Run scouting in dry-run mode without writing to Firestore'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: daily-trend-scout
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scout-and-rank-trends:
+    name: Scout Popular Ideas (Substack, Quora, Exploding Topics, ATP, Google Trends, Reddit)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: 'tools/research_ingestion/requirements.txt'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r tools/research_ingestion/requirements.txt
+
+      - name: Materialize ephemeral Firebase credential
+        if: ${{ inputs.dry_run != true }}
+        env:
+          FIREBASE_KEY_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KEY }}
+        run: |
+          KEY_FILE="/tmp/probit_trend_key_$GITHUB_RUN_ID.json"
+          echo "$FIREBASE_KEY_JSON" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          echo "SERVICE_ACCOUNT_FILE=$KEY_FILE" >> "$GITHUB_ENV"
+
+      - name: Run Daily Trend Scout (& Day-6 Saturday Ranker)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_KEY: ${{ env.SERVICE_ACCOUNT_FILE }}
+        run: |
+          CMD_ARGS="--scout --rank-on-saturday --json"
+          if [ "${{ inputs.force_rank }}" = "true" ]; then
+            CMD_ARGS="$CMD_ARGS --rank"
+          fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            CMD_ARGS="$CMD_ARGS --dry-run"
+          fi
+          python -m tools.trend_scout.scout_and_rank $CMD_ARGS
+
+      - name: Upload trend shortlist artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probit-sunday-trends-${{ github.run_id }}
+          path: output/trends/
+          retention-days: 14
+
+      - name: Cleanup ephemeral credentials
+        if: always()
+        run: |
+          if [ -n "${{ env.SERVICE_ACCOUNT_FILE }}" ] && [ -f "${{ env.SERVICE_ACCOUNT_FILE }}" ]; then
+            rm -f "${{ env.SERVICE_ACCOUNT_FILE }}"
+          fi
